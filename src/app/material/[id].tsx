@@ -393,6 +393,7 @@ function FlashcardWorkspace({ materialId, initialCards, language, isOfficial, of
     }, []),
   );
   // Số lượt ôn đang chờ đồng bộ lên server — cho học viên thấy chế độ offline đang hoạt động.
+  const online = useIsOnline();
   const { data: pending = 0 } = useQuery({
     queryKey: ['flashcard-sync-pending'],
     queryFn: async () => (await flashcardDb.getSyncQueue()).length,
@@ -407,7 +408,9 @@ function FlashcardWorkspace({ materialId, initialCards, language, isOfficial, of
             <Text style={{ color: COLORS.streakInk, fontSize: 12.5, fontWeight: '700' }}>📴 Chế độ offline — đang dùng bản đã lưu trên máy</Text>
           ) : null}
           {pending > 0 ? (
-            <Text style={{ color: COLORS.streakInk, fontSize: 12 }}>{pending} lượt ôn chưa đồng bộ — sẽ tự gửi lên khi có mạng.</Text>
+            <Text style={{ color: COLORS.streakInk, fontSize: 12 }}>
+              {online ? `${pending} lượt ôn đang được gửi lên hệ thống.` : `${pending} lượt ôn chưa gửi được — ứng dụng sẽ tự gửi lên khi có mạng.`}
+            </Text>
           ) : null}
         </View>
       ) : null}
@@ -484,8 +487,11 @@ function FlashcardStudy({ materialId, initialCards, language }: { materialId: nu
   const reviewMutation = useMutation({
     mutationFn: async ({ flashcardId, quality }: { flashcardId: number; quality: number }) => {
       await flashcardDb.recordReview(flashcardId, quality);
-      syncService.syncOfflineReviews().catch(console.error); // Sync ngầm
-      void queryClient.invalidateQueries({ queryKey: ['flashcard-sync-pending'] });
+      // Gửi ngầm; làm mới số lượt chờ SAU KHI gửi xong (trước đây làm mới ngay nên lúc nào cũng thoáng hiện "1 lượt chưa đồng bộ" dù đang có mạng).
+      syncService
+        .syncOfflineReviews()
+        .catch(console.error)
+        .finally(() => void queryClient.invalidateQueries({ queryKey: ['flashcard-sync-pending'] }));
     },
     onSuccess: (_, { flashcardId }) => {
       Speech.stop();

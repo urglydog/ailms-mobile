@@ -26,24 +26,36 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
-    syncService.syncOfflineReviews().catch(() => {});
+    // Gửi các lượt ôn flashcard làm lúc offline, rồi làm mới số "chưa gửi" đang hiện trên màn hình.
+    const autoSync = (force = false) => {
+      syncService
+        .syncOfflineReviews(force ? { force: true } : {})
+        .catch(() => {})
+        .finally(() => void queryClient.invalidateQueries({ queryKey: ['flashcard-sync-pending'] }));
+    };
+    autoSync();
     // Video giám sát phòng thi chưa tải lên được (đóng app/mất mạng giữa chừng) → tự tải lại.
     void flushRecordings();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        syncService.syncOfflineReviews().catch(() => {});
+        autoSync();
         void flushRecordings();
         if (!isOnlineNow()) void probeOnline();
       }
     });
     // Mạng trở lại → gửi ngay các lượt ôn đã làm offline (không chờ hết thời gian chờ thử lại).
     const offReconnect = onReconnect(() => {
-      syncService.syncOfflineReviews({ force: true }).catch(() => {});
+      autoSync(true);
       void flushRecordings();
     });
     // Đang mất mạng thì cứ 15 giây hỏi thử server một lần để biết khi nào có mạng lại.
+    // Có mạng mà vẫn còn lượt chờ (vd mạng chập chờn không báo "mất mạng") thì cứ 15 giây tự gửi lại; hàm gửi tự bỏ qua nếu hàng đợi trống hoặc đang chờ thử lại.
     const probeTimer = setInterval(() => {
       if (!isOnlineNow()) void probeOnline();
+      else {
+        autoSync();
+        void flushRecordings();
+      }
     }, 15_000);
     return () => {
       sub.remove();

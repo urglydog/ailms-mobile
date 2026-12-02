@@ -277,10 +277,12 @@ export default function ExamScreen() {
       const startedMs = attempt.startedAt ? new Date(attempt.startedAt).getTime() : NaN;
       const elapsed = Date.now() - startedMs;
       const useServer = Number.isFinite(startedMs) && elapsed >= 0 && elapsed <= full;
+      const fallbackEndsAt = useServer ? startedMs + full : Date.now() + full;
+      // Ưu tiên số giây còn lại do máy chủ trả (không phụ thuộc giờ và múi giờ của máy) vì máy chủ kiểm hạn nộp.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setExamEndsAt(useServer ? startedMs + full : Date.now() + full);
+      setExamEndsAt(attempt.remainingSeconds != null ? Date.now() + attempt.remainingSeconds * 1000 : fallbackEndsAt);
     }
-  }, [attempt?.durationMinutes, attempt?.startedAt, examEndsAt]);
+  }, [attempt?.durationMinutes, attempt?.startedAt, attempt?.remainingSeconds, examEndsAt]);
 
   // Tick mỗi giây đọc lại đồng hồ thật — setState chỉ gọi trong callback của setInterval.
   useEffect(() => {

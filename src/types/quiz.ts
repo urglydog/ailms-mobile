@@ -22,6 +22,8 @@ export interface QuizAttemptStart {
   maxViolations: number;
   durationMinutes: number | null;
   startedAt: string;
+  /** Số giây còn lại theo đồng hồ máy chủ (null = không giới hạn giờ). */
+  remainingSeconds?: number | null;
 }
 
 /** Khớp `ViolationRes`/`ProctorFrameRes` phía web (`fe/lib/api/quizzes.ts`) — cả vi phạm hành vi
@@ -66,6 +68,8 @@ export interface QuizAttemptResult {
   isArchived: boolean;
   aiRiskLevel: string | null;
   aiRiskExplanation: string | null;
+  /** true khi bài nộp sau hạn làm bài nên không được tính điểm. */
+  timedOut?: boolean;
 }
 
 export interface QuizAttemptHistoryItem {

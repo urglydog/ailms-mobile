@@ -11,9 +11,15 @@ export function ExamResultView({ result, elapsedSec, submittedAt }: { result: Qu
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16 }}>
       <View style={{ alignItems: 'center', gap: 4 }}>
         <Text style={{ fontSize: 36, fontWeight: '800', color: COLORS.accentDark }}>{result.score.toFixed(1)}</Text>
-        <Text style={{ color: COLORS.inkMuted }}>
-          Đúng {result.correctCount}/{result.totalQuestions} câu
-        </Text>
+        {result.timedOut ? (
+          <Text style={{ color: COLORS.danger, textAlign: 'center' }}>
+            Bài thi được nộp sau khi đã hết thời gian làm bài nên không được tính điểm. Nếu bạn gặp sự cố mạng hoặc thiết bị, vui lòng liên hệ giảng viên để được hỗ trợ.
+          </Text>
+        ) : (
+          <Text style={{ color: COLORS.inkMuted }}>
+            Đúng {result.correctCount}/{result.totalQuestions} câu
+          </Text>
+        )}
         {elapsedSec !== undefined && elapsedSec > 0 ? (
           <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>
             Thời gian làm bài: {Math.floor(elapsedSec / 60)} phút {elapsedSec % 60} giây

@@ -480,6 +480,8 @@ export const MAIN_SCRIPT = String.raw`
         screenCanvas.width = w;
         screenCanvas.height = h;
       }
+      // Ảnh bị thu nhỏ nhiều lần so với ảnh gốc: làm mịn mức cao để chữ không bị vỡ nét.
+      screenCtx.imageSmoothingQuality = 'high';
       screenCtx.drawImage(img, 0, 0, w, h);
       screenImg = screenCanvas;
       diag.screens += 1;

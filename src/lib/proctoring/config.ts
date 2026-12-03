@@ -69,11 +69,12 @@ export const PROCTORING_THRESHOLDS = {
 
 /** Video bằng chứng: bên trái là màn hình bài thi, bên phải là camera. */
 export const RECORDING = {
-  height: 640,
-  screenWidth: 296,
+  height: 848,
+  // Gần bằng số điểm hiển thị của màn hình điện thoại (khoảng 390×844) để chữ trong video đọc được.
+  screenWidth: 392,
   cameraWidth: 480,
   fps: 10,
-  videoBitsPerSecond: 700_000,
+  videoBitsPerSecond: 1_000_000,
   audioBitsPerSecond: 48_000,
   chunkMs: 2_000,
   /** Quá thời gian này mà chưa có dữ liệu ghi hình thì coi là không ghi được và chuyển sang cách quay dự phòng. */

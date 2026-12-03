@@ -139,8 +139,8 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
           // chụp màn hình không làm ảnh bị trắng) thư viện KHÔNG co ảnh theo width/height mà chỉ cắt lấy góc trên bên trái.
           // Android: thư viện co ảnh đúng theo số điểm ảnh yêu cầu.
           ...(Platform.OS === 'ios'
-            ? { quality: 0.4, useRenderInContext: true }
-            : { quality: 0.5, width: Math.round(width * scale), height: Math.round(height * scale) }),
+            ? { quality: 0.6, useRenderInContext: true }
+            : { quality: 0.65, width: Math.round(width * scale), height: Math.round(height * scale) }),
         })
           .then((b64: string) => run(`window.pvScreen(${JSON.stringify(b64.replace(/\s/g, ''))})`))
           .catch((err: unknown) => {

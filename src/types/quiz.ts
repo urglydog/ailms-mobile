@@ -22,6 +22,8 @@ export interface QuizAttemptStart {
   maxViolations: number;
   durationMinutes: number | null;
   startedAt: string;
+  /** Số vi phạm đã ghi nhận của lượt thi (để hiện đúng khi vào làm tiếp). */
+  violationCount?: number | null;
   /** Số giây còn lại theo đồng hồ máy chủ (null = không giới hạn giờ). */
   remainingSeconds?: number | null;
 }
@@ -34,6 +36,18 @@ export interface ViolationRes {
   maxViolations: number | null;
   shouldAutoSubmit: boolean;
 }
+
+/** Khớp `ViolationType` của web. Sáu loại thị giác/âm thanh mới chỉ được BE ghi nhận cho giảng viên, không cộng vào số lần tự nộp bài. */
+export type ViolationType =
+  | 'TAB_SWITCH'
+  | 'SCREENSHOT'
+  | 'AUDIO_VOICE_DETECTED'
+  | 'EYE_GAZE_AWAY'
+  | 'TALKING_DETECTED'
+  | 'LIP_MOVEMENT'
+  | 'PHONE_DETECTED'
+  | 'BOOK_DETECTED'
+  | 'SOUND_DETECTED';
 
 export interface ProctorFrameReq {
   imageBase64: string;

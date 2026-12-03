@@ -25,8 +25,9 @@ function fmt(iso: string | null): string {
 const PROCTOR_RULES = [
   'Giữ nguyên màn hình bài thi suốt thời gian làm bài: không chuyển sang ứng dụng khác, không thoát khỏi ứng dụng.',
   'Khuôn mặt của bạn phải luôn nằm trong khung camera, ở nơi đủ sáng, và không có người khác xuất hiện trong khung hình.',
+  'Nhìn vào màn hình, không nói chuyện, không để điện thoại khác, sách hoặc tài liệu trong khung hình. AI theo dõi ánh mắt, khẩu hình, âm thanh và vật dụng trong lúc thi.',
   'Không chụp, quay hoặc chia sẻ màn hình bài thi. Khi thiết bị hỗ trợ, ứng dụng sẽ ghi nhận hành động này là vi phạm.',
-  'Ứng dụng quay camera trong lúc thi để giảng viên xem lại. Video được tải lên sau khi bạn nộp bài (khoảng 20 MB), nên dùng Wi-Fi và giữ ứng dụng mở cho tới khi lưu xong.',
+  'Ứng dụng ghi hình khuôn mặt, âm thanh và màn hình bài thi để giảng viên xem lại. Bạn nên dùng Wi-Fi: lúc bắt đầu cần tải bộ nhận diện (khoảng 23 MB) và sau khi nộp bài cần giữ ứng dụng mở cho tới khi video lưu xong.',
   'Hành vi bất thường mà AI hoặc hệ thống phát hiện sẽ được đánh dấu là vi phạm. Khi số lần vi phạm đạt giới hạn của bài thi, bài làm được tự động nộp và đóng lại.',
   'Một số kiểm tra phụ thuộc vào thiết bị và hệ điều hành. Kiểm tra nào thiết bị không hỗ trợ sẽ không được áp dụng, nhưng các quy định trên vẫn có hiệu lực.',
 ];

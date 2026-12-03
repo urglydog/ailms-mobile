@@ -1,8 +1,5 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { View, Text, StyleSheet, AppState, AppStateStatus, Platform } from 'react-native';
-// Bộ phân giải import của ESLint báo nhầm riêng gói này (tsc và Metro tìm thấy bình thường); chỉ tắt đúng dòng này.
-// eslint-disable-next-line import/no-unresolved
-import * as ScreenCapture from 'expo-screen-capture';
+import { View, Text, StyleSheet } from 'react-native';
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import { ShieldAlert, Video } from 'lucide-react-native';
 import { quizzesApi } from '@/lib/api/quizzes';
@@ -22,7 +19,6 @@ export interface ProctoringHandle {
 interface Props {
   attemptId: number;
   isStarted: boolean;
-  onViolation: (type: string, detail: string) => void;
   /** Kết quả BE (Gemini Vision) chấm 1 khung hình chụp định kỳ — nguồn vi phạm hình ảnh được SERVER xác thực. */
   onProctorResult: (res: ProctorFrameRes) => void;
 }
@@ -37,13 +33,12 @@ function firstProctorDelayMs(): number {
   return 8_000 + Math.random() * 4_000;
 }
 
-/** Rời app dưới ngưỡng này (ms) không tính vi phạm — tránh báo nhầm khi hộp thoại hệ thống/thanh thông báo kéo xuống. */
-const MIN_AWAY_MS = 2000;
-/** Bỏ qua vi phạm "rời app" trong khoảng đầu mới vào thi (ms): thường là hộp thoại xin quyền/camera khởi động. */
-const START_GRACE_MS = 6000;
-
+/**
+ * Cách quay DỰ PHÒNG (chỉ quay camera bằng `expo-camera` + gửi ảnh định kỳ cho máy chủ), dùng khi máy không chạy được giám sát đầy đủ
+ * trong WebView (`ProctorWebView`).
+ */
 export const ProctoringCameraView = forwardRef<ProctoringHandle, Props>(function ProctoringCameraView(
-  { attemptId, isStarted, onViolation, onProctorResult },
+  { attemptId, isStarted, onProctorResult },
   ref,
 ) {
   const [camPermission, requestCam] = useCameraPermissions();
@@ -52,16 +47,13 @@ export const ProctoringCameraView = forwardRef<ProctoringHandle, Props>(function
   const [cameraReady, setCameraReady] = useState(false);
 
   const startTimeRef = useRef<number>(0);
-  const startedAtRef = useRef<number>(Date.now());
   const recordPromiseRef = useRef<Promise<ProctoringRecording | null> | null>(null);
   const isRecordingRef = useRef<boolean>(false);
   const proctorFrameTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Luôn gọi bản MỚI NHẤT của hai hàm xử lý: vòng chụp định kỳ chỉ khởi tạo một lần nên nếu giữ bản cũ, sau khi nộp bài nó vẫn thấy "chưa nộp"
   // và tiếp tục báo vi phạm/chụp ảnh (nghe tiếng màn trập) dù bài đã nộp.
-  const onViolationRef = useRef(onViolation);
   const onProctorResultRef = useRef(onProctorResult);
   useEffect(() => {
-    onViolationRef.current = onViolation;
     onProctorResultRef.current = onProctorResult;
   });
 
@@ -70,49 +62,6 @@ export const ProctoringCameraView = forwardRef<ProctoringHandle, Props>(function
     if (!micPermission?.granted) requestMic();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camPermission?.granted, micPermission?.granted]);
-
-  // "Chuyển tab/rời app": chỉ tính khi RỜI ≥ 2s và đã qua giai đoạn khởi động (thay vì báo ngay mỗi lần app
-  // 'inactive' — hộp thoại xin quyền camera/mic cũng làm app 'inactive' nên trước đây vừa vào thi đã báo vi phạm).
-  useEffect(() => {
-    let leftAt: number | null = null;
-    const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
-      if (!isStarted) return;
-      if (next !== 'active') {
-        if (leftAt === null) leftAt = Date.now();
-        return;
-      }
-      const away = leftAt === null ? 0 : Date.now() - leftAt;
-      leftAt = null;
-      if (away >= MIN_AWAY_MS && Date.now() - startedAtRef.current > START_GRACE_MS) {
-        onViolationRef.current('TAB_SWITCH', `Học viên rời khỏi ứng dụng ${Math.round(away / 1000)} giây trong lúc thi`);
-      }
-    });
-    return () => sub.remove();
-  }, [isStarted]);
-
-  // Chặn chụp/quay màn hình trong lúc thi (Android: màn hình bị che khi chụp; iOS: nội dung bị che khi đang quay màn hình) và ghi nhận vi phạm nếu phát hiện
-  // ảnh chụp. Tuỳ hệ điều hành/thiết bị: nếu không hỗ trợ thì bỏ qua êm, không ảnh hưởng việc thi.
-  useEffect(() => {
-    if (!isStarted || Platform.OS === 'web') return;
-    const key = 'proctored-exam';
-    let sub: { remove: () => void } | null = null;
-    try {
-      void ScreenCapture.preventScreenCaptureAsync(key).catch(() => {});
-      sub = ScreenCapture.addScreenshotListener(() => {
-        onViolationRef.current('SCREENSHOT', 'Học viên chụp hoặc quay màn hình trong lúc thi');
-      });
-    } catch {
-      // không hỗ trợ: bỏ qua
-    }
-    return () => {
-      try {
-        sub?.remove();
-        void ScreenCapture.allowScreenCaptureAsync(key).catch(() => {});
-      } catch {
-        // bỏ qua
-      }
-    };
-  }, [isStarted]);
 
   const startRecording = () => {
     if (!cameraRef.current || isRecordingRef.current) return;
@@ -201,7 +150,7 @@ export const ProctoringCameraView = forwardRef<ProctoringHandle, Props>(function
 
   return (
     <View style={styles.cameraWrapper}>
-      <CameraView ref={cameraRef} style={styles.camera} facing="front" mode="video" videoQuality="480p" videoBitrate={700_000} onCameraReady={() => setCameraReady(true)} />
+      <CameraView ref={cameraRef} style={styles.camera} facing="front" mode="video" videoQuality="480p" videoBitrate={700_000} animateShutter={false} onCameraReady={() => setCameraReady(true)} />
       <View style={styles.badge}>
         <Video size={12} color={COLORS.white} />
         <Text style={styles.badgeText}>REC</Text>

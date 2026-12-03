@@ -93,7 +93,8 @@ export function enqueueRecording(attemptId: number, srcUri: string, durationSec:
     if (!dir) return;
     let uri = srcUri;
     try {
-      const target = new File(dir, `attempt-${attemptId}.mp4`);
+      const ext = srcUri.toLowerCase().endsWith('.webm') ? 'webm' : 'mp4';
+      const target = new File(dir, `attempt-${attemptId}.${ext}`);
       if (target.exists) target.delete();
       new File(srcUri).copy(target);
       uri = target.uri;

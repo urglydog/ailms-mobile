@@ -69,7 +69,7 @@ export const quizzesApi = {
    * Tải video giám sát bằng bộ tải NATIVE của hệ điều hành (`FileSystem.uploadAsync`, đọc thẳng từ tệp — ổn định với tệp lớn). Đi qua `fetch` + `FormData`
    * của React Native thì trên iPhone báo lỗi mạng ngay lập tức dù mạng bình thường. Vì không có sẵn cơ chế làm mới token của `api`, gọi trước một yêu cầu nhẹ
    * để token được làm mới nếu đã hết hạn. BE quyết định đuôi/loại tệp lưu theo TÊN GỐC nên sao chép tệp thành `attempt-<id>.mp4` (tên khác `.mp4` bị lưu
-   * thành `.webm` sai và người chấm không phát được).
+   * thành `.webm` sai và người chấm không phát được). Tệp `.webm` (một số máy Android quay trong WebView) giữ nguyên đuôi `.webm`.
    */
   async uploadRecording(
     attemptId: number,
@@ -84,14 +84,15 @@ export const quizzesApi = {
     }
     const token = await getAccessToken();
 
+    const ext = fileUri.toLowerCase().endsWith('.webm') ? 'webm' : 'mp4';
     let uploadUri = fileUri;
-    // Tệp trong hàng đợi đã mang đúng tên `attempt-<id>.mp4` nên không cần sao chép thêm (tránh tốn gấp đôi dung lượng).
-    const alreadyNamed = fileUri.endsWith(`/attempt-${attemptId}.mp4`);
+    // Tệp trong hàng đợi đã mang đúng tên `attempt-<id>.<đuôi>` nên không cần sao chép thêm (tránh tốn gấp đôi dung lượng).
+    const alreadyNamed = fileUri.endsWith(`/attempt-${attemptId}.${ext}`);
     if (!alreadyNamed) {
       try {
         const dir = new Directory(Paths.cache, 'proctoring');
         if (!dir.exists) dir.create({ intermediates: true });
-        const target = new File(dir, `attempt-${attemptId}.mp4`);
+        const target = new File(dir, `attempt-${attemptId}.${ext}`);
         if (target.exists) target.delete();
         new File(fileUri).copy(target);
         uploadUri = target.uri;
@@ -107,7 +108,7 @@ export const quizzesApi = {
         httpMethod: 'POST',
         uploadType: FileSystem.FileSystemUploadType.MULTIPART,
         fieldName: 'file',
-        mimeType: 'video/mp4',
+        mimeType: `video/${ext}`,
         headers: { Authorization: `Bearer ${token}` },
       },
       (p) => onProgress?.(p.totalBytesSent, p.totalBytesExpectedToSend),

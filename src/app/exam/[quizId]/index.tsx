@@ -9,13 +9,16 @@ import { Flag, ShieldAlert } from 'lucide-react-native';
 import { ExamResultView } from '@/components/ExamResultView';
 import { ExamIntro, type ExamInfo } from '@/components/exam/ExamIntro';
 import { ExamReview } from '@/components/exam/ExamReview';
+import { ProctorWebView } from '@/components/exam/ProctorWebView';
 import { BackButton } from '@/components/BackButton';
 import { ProctoringCameraView, type ProctoringHandle, type ProctoringRecording } from '@/components/ProctoringCameraView';
 import { ApiError } from '@/lib/api/client';
 import { quizzesApi } from '@/lib/api/quizzes';
 import { readDraft, removeDraft, writeDraft } from '@/lib/draftStore';
 import { enqueueRecording, flushRecordings, subscribeRecordingProgress } from '@/lib/recordingQueue';
-import type { ProctorFrameRes, QuizAttemptResult, QuizQuestion, ViolationRes } from '@/types/quiz';
+import { ADVISORY_VIOLATIONS, VIOLATION_LABELS } from '@/lib/proctoring/violations';
+import { useExamDeviceGuards } from '@/hooks/useExamDeviceGuards';
+import type { ProctorFrameRes, QuizAttemptResult, QuizQuestion, ViolationRes, ViolationType } from '@/types/quiz';
 import { COLORS } from '@/lib/theme/colors';
 
 function formatClock(totalSec: number): string {
@@ -34,6 +37,14 @@ function markExamStart(ref: { current: number | null }, startedAt: string | null
 /** Số giây từ mốc `startMs` đến bây giờ (0 nếu chưa có mốc). Đặt ngoài component để lint không coi `Date.now` là gọi lúc render. */
 function secondsSince(startMs: number | null): number {
   return startMs ? Math.round((Date.now() - startMs) / 1000) : 0;
+}
+
+/** Cùng quy tắc với web: hai lần ghi nhận vi phạm cách nhau ít nhất 2 giây. Đặt ngoài component để lint không coi `Date.now` là gọi lúc render. */
+function passViolationThrottle(ref: { current: number }): boolean {
+  const now = Date.now();
+  if (now - ref.current < 2000) return false;
+  ref.current = now;
+  return true;
 }
 
 type SubmitStage = null | 'submitting' | 'saving-video';
@@ -77,7 +88,7 @@ export default function ExamScreen() {
   const [recordingError, setRecordingError] = useState('');
   // Cảnh báo vi phạm hiện bằng dải thông báo TRONG màn hình (tự tắt sau 8 giây), không dùng hộp thoại hệ thống: hộp thoại chặn giao diện cho tới khi bấm OK và
   // khiến việc giám sát (chụp ảnh camera) bị ngưng trong lúc nó đang hiện.
-  const [violationNotice, setViolationNotice] = useState<string | null>(null);
+  const [violationNotice, setViolationNotice] = useState<{ text: string; advisory: boolean } | null>(null);
   useEffect(() => {
     if (!violationNotice) return;
     const timer = setTimeout(() => setViolationNotice(null), 8_000);
@@ -103,6 +114,11 @@ export default function ExamScreen() {
   const [elapsedSec, setElapsedSec] = useState(0);
   const autoSubmittedRef = useRef(false);
   const camRef = useRef<ProctoringHandle>(null);
+  /** Vùng màn hình bài thi được chụp đưa vào video giám sát. */
+  const screenRef = useRef<View>(null);
+  /** `web`: giám sát đầy đủ trong WebView; `native`: cách quay dự phòng khi máy không chạy được. */
+  const [cameraEngine, setCameraEngine] = useState<'web' | 'native'>('web');
+  const lastViolationAtRef = useRef(0);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const questionYs = useRef<Record<number, number>>({});
 
@@ -242,32 +258,54 @@ export default function ExamScreen() {
     return () => sub.remove();
   }, [started, result]);
 
-  // Vi phạm từ 2 nguồn: `onViolation` (hành vi phía client, vd TAB_SWITCH) và `onProctorResult`
-  // (hình ảnh, BE/Gemini Vision xác thực) — cùng chung format response nên dùng 1 hàm xử lý chung.
-  const handleAutoSubmitCheck = (res: ViolationRes, reason: string) => {
+  // Vào làm tiếp lượt dở: lấy số vi phạm máy chủ đã ghi nhận.
+  useEffect(() => {
+    const serverCount = attempt?.violationCount;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (typeof serverCount === 'number') setViolationCount((cur) => Math.max(cur, serverCount));
+  }, [attempt?.violationCount]);
+
+  // Vi phạm từ 2 nguồn: kiểm tra tại máy (`handleViolation`) và AI máy chủ đọc khung hình (`handleProctorResult`) — cùng dạng kết quả.
+  const handleAutoSubmitCheck = (res: ViolationRes, warning: string) => {
     setViolationCount(res.violationCount);
     if (res.maxViolations) setMaxViolations(res.maxViolations);
     if (autoSubmittedRef.current) return;
     if (res.shouldAutoSubmit) {
       autoSubmittedRef.current = true;
-      setViolationNotice(`Bạn đã vi phạm quá ${res.maxViolations ?? 3} lần cho phép. Hệ thống đang tự động nộp bài.`);
+      setViolationNotice({ text: `Bạn đã vi phạm quá ${res.maxViolations ?? 3} lần cho phép. Hệ thống đang tự động nộp bài.`, advisory: false });
       void doSubmitRef.current();
     } else {
-      setViolationNotice(`Cảnh báo vi phạm (${res.violationCount}/${res.maxViolations ?? 3}): ${reason}`);
+      setViolationNotice({ text: `Cảnh báo vi phạm (${res.violationCount}/${res.maxViolations ?? 3}): ${warning}`, advisory: false });
     }
   };
 
-  const handleViolation = (type: string, detail: string) => {
-    if (!attempt || result || submitStage) return;
-    quizzesApi.recordViolation(attempt.attemptId, { type, detail })
-      .then((res) => handleAutoSubmitCheck(res, detail))
-      .catch(() => {});
+  const handleViolation = async (type: ViolationType, detail: string, clientOffsetSec?: number): Promise<boolean> => {
+    if (!attempt || result || submitStage || autoSubmittedRef.current) return false;
+    if (!passViolationThrottle(lastViolationAtRef)) return false;
+    try {
+      const res = await quizzesApi.recordViolation(attempt.attemptId, {
+        type,
+        detail,
+        clientOffsetSec: clientOffsetSec ?? secondsSince(examStartMs.current),
+      });
+      if (ADVISORY_VIOLATIONS.has(type) && !res.shouldAutoSubmit) {
+        setViolationNotice({ text: `Hệ thống đã ghi nhận: ${VIOLATION_LABELS[type]}. Bạn vui lòng nhìn vào màn hình và giữ tư thế làm bài.`, advisory: true });
+      } else {
+        handleAutoSubmitCheck(res, VIOLATION_LABELS[type]);
+      }
+      return true;
+    } catch {
+      // Lỗi mạng lúc ghi nhận không được chặn việc làm bài.
+      return false;
+    }
   };
 
   const handleProctorResult = (res: ProctorFrameRes) => {
     if (!attempt || result || submitStage || !res.flagged) return;
-    handleAutoSubmitCheck(res, 'bất thường camera (AI Vision)');
+    handleAutoSubmitCheck(res, 'AI phát hiện bất thường qua camera');
   };
+
+  useExamDeviceGuards(!!attempt?.isProctored && !result && submitStage === null, (type, detail) => void handleViolation(type, detail));
 
   useEffect(() => {
     if (attempt?.durationMinutes && examEndsAt === null) {
@@ -391,6 +429,7 @@ export default function ExamScreen() {
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ headerShown: true, title: info.title, headerLeft: () => null, gestureEnabled: false }} />
 
+      <View ref={screenRef} collapsable={false} style={{ flex: 1, backgroundColor: COLORS.surface }}>
       {/* Thanh trạng thái: giờ còn lại, tiến độ, vi phạm */}
       <View style={{ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: COLORS.surfaceRaised, borderBottomWidth: 1, borderBottomColor: COLORS.lineSoft, gap: 6 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -435,9 +474,9 @@ export default function ExamScreen() {
       ) : (
         <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16 }}>
           {proctored ? (
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: COLORS.dangerTint, borderWidth: 1, borderColor: COLORS.dangerOnNight, borderRadius: 10, padding: 10, paddingRight: 116 }}>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: COLORS.dangerTint, borderWidth: 1, borderColor: COLORS.dangerOnNight, borderRadius: 10, padding: 10, paddingRight: 128 }}>
               <ShieldAlert size={18} color={COLORS.danger} />
-              <Text style={{ flex: 1, color: COLORS.dangerInk, fontSize: 12 }}>Bài thi có giám sát: đang quay video bằng camera. Không rời khỏi ứng dụng.</Text>
+              <Text style={{ flex: 1, color: COLORS.dangerInk, fontSize: 12 }}>Bài thi có giám sát: đang ghi hình khuôn mặt và màn hình bài thi. Bạn vui lòng không rời khỏi ứng dụng.</Text>
             </View>
           ) : null}
 
@@ -504,12 +543,14 @@ export default function ExamScreen() {
         <Pressable
           onPress={() => setViolationNotice(null)}
           accessibilityLabel="Đóng cảnh báo vi phạm"
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 200, backgroundColor: COLORS.danger, paddingHorizontal: 16, paddingVertical: 12 }}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 200, backgroundColor: violationNotice.advisory ? COLORS.warningInk : COLORS.danger, paddingHorizontal: 16, paddingVertical: 12 }}
         >
-          <Text style={{ color: COLORS.white, fontWeight: '700', fontSize: 13.5 }}>{violationNotice}</Text>
+          <Text style={{ color: COLORS.white, fontWeight: '700', fontSize: 13.5 }}>{violationNotice.text}</Text>
           <Text style={{ color: COLORS.white, opacity: 0.85, fontSize: 11.5, marginTop: 2 }}>Chạm để đóng. Giám sát vẫn đang hoạt động.</Text>
         </Pressable>
       ) : null}
+
+      </View>
 
       {submitStage ? (
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(10,37,64,0.75)', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 }}>
@@ -522,13 +563,30 @@ export default function ExamScreen() {
       ) : null}
 
       {proctored ? (
-        <ProctoringCameraView
-          ref={camRef}
-          attemptId={attempt.attemptId}
-          isStarted={!result && submitStage === null}
-          onViolation={handleViolation}
-          onProctorResult={handleProctorResult}
-        />
+        cameraEngine === 'web' ? (
+          <ProctorWebView
+            ref={camRef}
+            attemptId={attempt.attemptId}
+            isStarted={!result && submitStage === null}
+            screenRef={screenRef}
+            onViolation={handleViolation}
+            onProctorResult={handleProctorResult}
+            onUnavailable={(reason) => {
+              setCameraEngine('native');
+              setViolationNotice({
+                text: `Thiết bị chưa chạy được giám sát đầy đủ. Hệ thống tiếp tục ghi hình camera, bạn vẫn làm bài bình thường.${__DEV__ ? ` (${reason})` : ''}`,
+                advisory: true,
+              });
+            }}
+          />
+        ) : (
+          <ProctoringCameraView
+            ref={camRef}
+            attemptId={attempt.attemptId}
+            isStarted={!result && submitStage === null}
+            onProctorResult={handleProctorResult}
+          />
+        )
       ) : null}
     </View>
   );

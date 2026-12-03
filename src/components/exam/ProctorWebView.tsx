@@ -1,8 +1,6 @@
 import { File, Paths } from 'expo-file-system';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
 import { PixelRatio, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-// Gói cài thêm cho tính năng này; nếu ESLint báo không phân giải được trước khi cài thì bỏ qua dòng này.
-// eslint-disable-next-line import/no-unresolved
 import { captureRef } from 'react-native-view-shot';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
@@ -23,7 +21,7 @@ interface Props {
   attemptId: number;
   isStarted: boolean;
   /** Vùng màn hình bài thi sẽ được chụp đưa vào video. */
-  screenRef: RefObject<View | null>;
+  screenRef: RefObject<ComponentRef<typeof View> | null>;
   /** Trả về `true` khi máy chủ đã ghi nhận vi phạm. */
   onViolation: (type: ViolationType, detail: string, clientOffsetSec: number) => Promise<boolean>;
   onProctorResult: (res: ProctorFrameRes) => void;
@@ -39,7 +37,7 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
   { attemptId, isStarted, screenRef, onViolation, onProctorResult, onUnavailable },
   ref,
 ) {
-  const webRef = useRef<WebView>(null);
+  const webRef = useRef<WebView<object>>(null);
   const [ready, setReady] = useState(false);
   const [vision, setVision] = useState<'loading' | 'ready' | 'off'>('loading');
   const [expanded, setExpanded] = useState(false);

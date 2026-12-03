@@ -115,7 +115,7 @@ export default function ExamScreen() {
   const autoSubmittedRef = useRef(false);
   const camRef = useRef<ProctoringHandle>(null);
   /** Vùng màn hình bài thi được chụp đưa vào video giám sát. */
-  const screenRef = useRef<View>(null);
+  const screenRef = useRef<ComponentRef<typeof View>>(null);
   /** `web`: giám sát đầy đủ trong WebView; `native`: cách quay dự phòng khi máy không chạy được. */
   const [cameraEngine, setCameraEngine] = useState<'web' | 'native'>('web');
   const lastViolationAtRef = useRef(0);

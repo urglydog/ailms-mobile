@@ -53,7 +53,7 @@ export default function ExamHistoryScreen() {
                   {showAll ? 'Thu gọn lịch sử' : `Xem thêm ${rows.length - HISTORY_PREVIEW} lượt cũ hơn`}
                 </Text>
               </Pressable>
-            ) : null
+            ) : undefined
           }
           keyExtractor={(item) => String(item.id)}
           contentContainerStyle={{ padding: 16, gap: 10 }}

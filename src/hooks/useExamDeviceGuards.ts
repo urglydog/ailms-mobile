@@ -1,7 +1,5 @@
 import { useEffect, useRef } from 'react';
 import { AppState, Platform, type AppStateStatus } from 'react-native';
-// Bộ phân giải import của ESLint báo nhầm riêng gói này (tsc và Metro tìm thấy bình thường); chỉ tắt đúng dòng này.
-// eslint-disable-next-line import/no-unresolved
 import * as ScreenCapture from 'expo-screen-capture';
 
 import type { ViolationType } from '@/types/quiz';

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { Alert, Image, Pressable, Text, TextInput, View } from 'react-native';
 
 import { LockedFeatureNotice } from '@/components/lesson/LockedFeatureNotice';
@@ -24,7 +24,7 @@ export function QnaTab({ lessonId, enrolled, courseSlug }: { lessonId: number; e
   const [replyingTo, setReplyingTo] = useState<LessonChatMessage | null>(null);
   const [questionCount, setQuestionCount] = useState(QUESTIONS_PAGE_SIZE);
   const [replyCounts, setReplyCounts] = useState<Record<string, number>>({});
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   if (!enrolled) {
     return <LockedFeatureNotice feature="Hỏi đáp bài học" courseSlug={courseSlug} />;

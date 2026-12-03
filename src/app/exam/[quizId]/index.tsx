@@ -294,8 +294,9 @@ export default function ExamScreen() {
         handleAutoSubmitCheck(res, VIOLATION_LABELS[type]);
       }
       return true;
-    } catch {
+    } catch (err) {
       // Lỗi mạng lúc ghi nhận không được chặn việc làm bài.
+      if (__DEV__) console.warn('[proctor] record violation', type, err instanceof ApiError ? err.message : String(err));
       return false;
     }
   };
@@ -430,8 +431,10 @@ export default function ExamScreen() {
       <Stack.Screen options={{ headerShown: true, title: info.title, headerLeft: () => null, gestureEnabled: false }} />
 
       <View ref={screenRef} collapsable={false} style={{ flex: 1, backgroundColor: COLORS.surface }}>
+      {/* Trong vùng `screenRef`, ô có viền phải đặt `overflow: 'hidden'` (và viền đều 4 cạnh): nếu không, iOS vẽ nền bằng lớp riêng và ảnh
+          chụp đưa vào video giám sát bị lớp nền đó đè mất chữ. */}
       {/* Thanh trạng thái: giờ còn lại, tiến độ, vi phạm */}
-      <View style={{ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: COLORS.surfaceRaised, borderBottomWidth: 1, borderBottomColor: COLORS.lineSoft, gap: 6 }}>
+      <View style={{ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: COLORS.surfaceRaised, gap: 6 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={{ color: COLORS.inkMuted, fontSize: 13 }}>Đã trả lời {answeredCount}/{attempt.questions.length}</Text>
           {proctored ? (
@@ -451,7 +454,7 @@ export default function ExamScreen() {
                 <Pressable
                   key={q.id}
                   onPress={() => jumpTo(i)}
-                  style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: flagged[q.id] ? COLORS.danger : done ? COLORS.accent : COLORS.line, backgroundColor: done ? COLORS.accent : COLORS.surfaceRaised }}
+                  style={{ overflow: 'hidden', width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: flagged[q.id] ? COLORS.danger : done ? COLORS.accent : COLORS.line, backgroundColor: done ? COLORS.accent : COLORS.surfaceRaised }}
                 >
                   <Text style={{ fontSize: 12, fontWeight: '700', color: done ? COLORS.white : COLORS.inkMuted }}>{i + 1}</Text>
                 </Pressable>
@@ -460,6 +463,7 @@ export default function ExamScreen() {
           </ScrollView>
         ) : null}
       </View>
+      <View style={{ height: 1, backgroundColor: COLORS.lineSoft }} />
 
       {reviewing ? (
         <ExamReview
@@ -474,7 +478,7 @@ export default function ExamScreen() {
       ) : (
         <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16 }}>
           {proctored ? (
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: COLORS.dangerTint, borderWidth: 1, borderColor: COLORS.dangerOnNight, borderRadius: 10, padding: 10 }}>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: COLORS.dangerTint, borderWidth: 1, borderColor: COLORS.dangerOnNight, borderRadius: 10, padding: 10, overflow: 'hidden' }}>
               <ShieldAlert size={18} color={COLORS.danger} />
               <Text style={{ flex: 1, color: COLORS.dangerInk, fontSize: 12 }}>Bài thi có giám sát: đang ghi hình khuôn mặt và màn hình bài thi. Bạn vui lòng không rời khỏi ứng dụng. Nếu khung camera che câu hỏi, bạn có thể kéo khung sang vị trí khác.</Text>
             </View>
@@ -506,6 +510,7 @@ export default function ExamScreen() {
                       backgroundColor: selected ? COLORS.tint : COLORS.surfaceRaised,
                       borderRadius: 8,
                       padding: 12,
+                      overflow: 'hidden',
                     }}
                   >
                     <View

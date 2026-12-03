@@ -4,7 +4,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
-import { DraggableCameraFrame } from '@/components/exam/DraggableCameraFrame';
+import { DraggableCameraFrame, type FrameRect } from '@/components/exam/DraggableCameraFrame';
 import type { ProctoringHandle, ProctoringRecording } from '@/components/ProctoringCameraView';
 import { useProctorFrameSender } from '@/hooks/useProctorFrameSender';
 import { RECORDING, SCREEN_CAPTURE_INTERVAL_MS } from '@/lib/proctoring/config';
@@ -43,6 +43,8 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
   const [vision, setVision] = useState<'loading' | 'ready' | 'off'>('loading');
   const [expanded, setExpanded] = useState(false);
   const toggleExpanded = useCallback(() => setExpanded((v) => !v), []);
+  // Vị trí khung camera trên màn hình, để video giám sát vẽ khung camera nhỏ đúng chỗ học viên đang thấy.
+  const frameRectRef = useRef<FrameRect | null>(null);
   const source = useMemo(() => ({ html: buildProctorHtml(), baseUrl: `${WEB_URL}/` }), []);
 
   const fileRef = useRef<File | null>(null);
@@ -54,6 +56,18 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
   const run = useCallback((js: string) => {
     webRef.current?.injectJavaScript(`try{${js}}catch(e){};true;`);
   }, []);
+
+  const sendFrameRect = useCallback(() => {
+    const r = frameRectRef.current;
+    if (r) run(`window.pvFrameRect(${r.x},${r.y},${r.w},${r.h})`);
+  }, [run]);
+  const placeFrame = useCallback(
+    (rect: FrameRect) => {
+      frameRectRef.current = rect;
+      sendFrameRect();
+    },
+    [sendFrameRect],
+  );
 
   const onUnavailableRef = useRef(onUnavailable);
   const onViolationRef = useRef(onViolation);
@@ -117,7 +131,8 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
             busy = false;
           });
       });
-    }, SCREEN_CAPTURE_INTERVAL_MS);
+      // iOS chụp ảnh cỡ thật nên giãn nhịp, tránh làm chậm phần AI đang chạy trong trang.
+    }, Platform.OS === 'ios' ? SCREEN_CAPTURE_INTERVAL_MS * 2 : SCREEN_CAPTURE_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [isStarted, ready, run, screenRef]);
 
@@ -166,6 +181,7 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
     switch (msg.type) {
       case 'camera-ready':
         setReady(true);
+        sendFrameRect();
         break;
       case 'rec-start':
         try {
@@ -224,6 +240,7 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
       width={expanded ? 234 : 108}
       height={expanded ? 312 : 144}
       onTap={toggleExpanded}
+      onPlaced={placeFrame}
       style={styles.wrapper}
       accessibilityLabel="Khung camera: kéo để di chuyển, chạm để phóng to hoặc thu nhỏ"
     >
@@ -244,7 +261,7 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
         style={styles.web}
       />
       <View style={styles.badge} pointerEvents="none">
-        <Text style={styles.badgeText}>{!ready ? 'Đang mở camera' : vision === 'loading' ? 'REC · đang tải AI' : 'REC'}</Text>
+        <Text style={styles.badgeText}>{!ready ? 'Đang mở camera' : vision === 'loading' ? 'REC · đang tải AI' : vision === 'ready' ? 'REC · AI bật' : 'REC · AI chưa chạy'}</Text>
       </View>
     </DraggableCameraFrame>
   );

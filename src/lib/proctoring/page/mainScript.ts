@@ -16,6 +16,12 @@ export const MAIN_SCRIPT = String.raw`
   var overlay = createOverlay(document.getElementById('overlay'), TH);
 
   var stream = null, recorder = null, recStartedAt = 0, finished = false, screenImg = null, gotChunk = false;
+  var overlayCanvas = document.getElementById('overlay');
+  // Một canvas duy nhất cho ảnh màn hình: tạo mới liên tục tốn bộ nhớ đồ hoạ, iOS có thể thu hồi phần đang dùng cho AI.
+  var screenCanvas = document.createElement('canvas'), screenCtx = screenCanvas.getContext('2d');
+  var pip = null;
+  // Số đếm để chẩn đoán khi chạy thử.
+  var diag = { frames: 0, faces: -1, screens: 0, violations: 0 };
   var chain = Promise.resolve();
 
   function post(msg) {
@@ -24,6 +30,7 @@ export const MAIN_SCRIPT = String.raw`
   function log(text) { post({ type: 'log', text: String(text) }); }
   function offsetSec() { return recStartedAt ? Math.round((Date.now() - recStartedAt) / 1000) : 0; }
   function violation(vtype, detail) {
+    diag.violations += 1;
     if (!finished) post({ type: 'violation', vtype: vtype, detail: detail, offsetSec: offsetSec() });
   }
   window.onerror = function (message) { log(message); };
@@ -64,6 +71,22 @@ export const MAIN_SCRIPT = String.raw`
     recCtx.fillRect(0, 0, recCanvas.width, recCanvas.height);
     if (screenImg) drawContain(screenImg, screenImg.width, screenImg.height, 0, 0, REC.screenWidth, REC.height);
     if (video.readyState >= 2) drawContain(video, video.videoWidth, video.videoHeight, REC.screenWidth, 0, REC.cameraWidth, REC.height);
+    drawPip();
+  }
+  // Khung camera nhỏ trên nửa màn hình, đúng chỗ học viên đang đặt (app không chụp được nội dung camera của chính nó).
+  function drawPip() {
+    if (!screenImg || !pip || video.readyState < 2 || !video.videoWidth) return;
+    var s = Math.min(REC.screenWidth / screenImg.width, REC.height / screenImg.height);
+    var sw = screenImg.width * s, sh = screenImg.height * s;
+    var x = (REC.screenWidth - sw) / 2 + pip.x * sw, y = (REC.height - sh) / 2 + pip.y * sh;
+    var w = pip.w * sw, h = pip.h * sh;
+    var cover = Math.max(w / video.videoWidth, h / video.videoHeight);
+    var cw = w / cover, ch = h / cover;
+    recCtx.drawImage(video, (video.videoWidth - cw) / 2, (video.videoHeight - ch) / 2, cw, ch, x, y, w, h);
+    if (overlayCanvas.width && overlayCanvas.height) recCtx.drawImage(overlayCanvas, x, y, w, h);
+    recCtx.strokeStyle = '#3b82f6';
+    recCtx.lineWidth = 2;
+    recCtx.strokeRect(x, y, w, h);
   }
 
   function pickMimeType() {
@@ -192,6 +215,8 @@ export const MAIN_SCRIPT = String.raw`
 
     function processFrame(res, now) {
       var faces = res.faceLandmarks.length;
+      diag.frames += 1;
+      diag.faces = faces;
       var info = { faces: res.faceLandmarks, vw: video.videoWidth, vh: video.videoHeight, headReason: null, gazeReason: null, lipMoving: false };
       if (faces !== 1) {
         headTurn.reset(); gazeAway.reset(); lip.reset();
@@ -370,14 +395,18 @@ export const MAIN_SCRIPT = String.raw`
     img.onload = function () {
       // Thu nhỏ một lần về đúng cỡ trong video: iPhone gửi ảnh cỡ thật, không để mỗi khung ghi hình phải co ảnh lớn.
       var s = Math.min(1, REC.screenWidth / img.width, REC.height / img.height);
-      var small = document.createElement('canvas');
-      small.width = Math.max(1, Math.round(img.width * s));
-      small.height = Math.max(1, Math.round(img.height * s));
-      small.getContext('2d').drawImage(img, 0, 0, small.width, small.height);
-      screenImg = small;
+      var w = Math.max(1, Math.round(img.width * s)), h = Math.max(1, Math.round(img.height * s));
+      if (screenCanvas.width !== w || screenCanvas.height !== h) {
+        screenCanvas.width = w;
+        screenCanvas.height = h;
+      }
+      screenCtx.drawImage(img, 0, 0, w, h);
+      screenImg = screenCanvas;
+      diag.screens += 1;
     };
     img.src = 'data:image/jpeg;base64,' + b64;
   };
+  window.pvFrameRect = function (x, y, w, h) { pip = { x: x, y: y, w: w, h: h }; };
   window.pvCapture = function () {
     if (finished || video.paused || !video.videoWidth) return;
     var scale = Math.min(1, 640 / video.videoWidth);
@@ -397,6 +426,12 @@ export const MAIN_SCRIPT = String.raw`
     if (recorder && recorder.state !== 'inactive') recorder.stop();
     else { post({ type: 'rec-done', durationSec: offsetSec() }); stopMedia(); }
   };
+
+  setInterval(function () {
+    if (finished) return;
+    log('chan doan: khung AI=' + diag.frames + ' so mat=' + diag.faces + ' anh man hinh=' + diag.screens +
+      ' vi pham da bao=' + diag.violations + ' am thanh=' + (audioCtx ? audioCtx.state : 'chua mo'));
+  }, 10000);
 
   // ───────── Khởi động ─────────
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {

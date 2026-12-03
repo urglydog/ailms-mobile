@@ -10,6 +10,8 @@ const START_TOP = 92;
 const START_RIGHT = 12;
 
 type Size = { width: number; height: number };
+/** Vị trí khung camera theo tỉ lệ (0..1) so với màn hình bài thi. */
+export type FrameRect = { x: number; y: number; w: number; h: number };
 
 // Lấy kiểu từ giá trị để không phụ thuộc cách React Native đặt tên kiểu giữa các phiên bản.
 type PanHandle = ReturnType<typeof PanResponder.create>;
@@ -26,6 +28,7 @@ class DragController {
   private bounds: Size = { width: 0, height: 0 };
   private size: Size = { width: 0, height: 0 };
   private onTap: () => void = () => {};
+  private onPlaced: (rect: FrameRect) => void = () => {};
 
   constructor(x: number, y: number) {
     this.x = x;
@@ -41,16 +44,25 @@ class DragController {
       onPanResponderMove: (_event, gesture) => this.moveTo(this.startX + gesture.dx, this.startY + gesture.dy),
       onPanResponderRelease: (_event, gesture) => {
         if (Math.abs(gesture.dx) < TAP_SLOP && Math.abs(gesture.dy) < TAP_SLOP) this.onTap();
+        this.report();
       },
     });
   }
 
   /** Gọi khi màn hình, cỡ khung hoặc hành động chạm thay đổi. */
-  configure(bounds: Size, size: Size, onTap: () => void) {
+  configure(bounds: Size, size: Size, onTap: () => void, onPlaced: (rect: FrameRect) => void) {
     this.bounds = bounds;
     this.size = size;
     this.onTap = onTap;
+    this.onPlaced = onPlaced;
     this.moveTo(this.x, this.y);
+    this.report();
+  }
+
+  private report() {
+    const { width, height } = this.bounds;
+    if (!width || !height) return;
+    this.onPlaced({ x: this.x / width, y: this.y / height, w: this.size.width / width, h: this.size.height / height });
   }
 
   private moveTo(x: number, y: number) {
@@ -64,19 +76,21 @@ class DragController {
 interface Props extends Size {
   children: ReactNode;
   onTap?: () => void;
+  /** Gọi khi khung đặt xong ở vị trí mới. */
+  onPlaced?: (rect: FrameRect) => void;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel: string;
 }
 
 /** Khung camera nổi trên bài thi: kéo đi chỗ khác để không che câu hỏi, không cần chừa sẵn khoảng trống. */
-export function DraggableCameraFrame({ width, height, onTap, style, accessibilityLabel, children }: Props) {
+export function DraggableCameraFrame({ width, height, onTap, onPlaced, style, accessibilityLabel, children }: Props) {
   const screen = useWindowDimensions();
   const [bounds, setBounds] = useState<Size>({ width: 0, height: 0 });
   const [drag] = useState(() => new DragController(screen.width - width - START_RIGHT, START_TOP));
 
   useEffect(() => {
-    drag.configure(bounds, { width, height }, () => onTap?.());
-  }, [drag, bounds, width, height, onTap]);
+    drag.configure(bounds, { width, height }, () => onTap?.(), (rect) => onPlaced?.(rect));
+  }, [drag, bounds, width, height, onTap, onPlaced]);
 
   return (
     <View

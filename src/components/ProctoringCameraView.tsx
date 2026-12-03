@@ -2,6 +2,7 @@ import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } f
 import { View, Text, StyleSheet } from 'react-native';
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import { ShieldAlert, Video } from 'lucide-react-native';
+import { DraggableCameraFrame } from '@/components/exam/DraggableCameraFrame';
 import { quizzesApi } from '@/lib/api/quizzes';
 import type { ProctorFrameRes } from '@/types/quiz';
 
@@ -149,13 +150,13 @@ export const ProctoringCameraView = forwardRef<ProctoringHandle, Props>(function
   }
 
   return (
-    <View style={styles.cameraWrapper}>
+    <DraggableCameraFrame width={76} height={104} style={styles.cameraWrapper} accessibilityLabel="Khung camera: kéo để di chuyển">
       <CameraView ref={cameraRef} style={styles.camera} facing="front" mode="video" videoQuality="480p" videoBitrate={700_000} animateShutter={false} onCameraReady={() => setCameraReady(true)} />
       <View style={styles.badge}>
         <Video size={12} color={COLORS.white} />
         <Text style={styles.badgeText}>REC</Text>
       </View>
-    </View>
+    </DraggableCameraFrame>
   );
 });
 
@@ -172,24 +173,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 13,
   },
-  // Đặt NGAY DƯỚI thanh trạng thái (giờ còn lại, số câu, vi phạm) và dãy số câu hỏi, nhỏ hơn trước — trước đây đè lên đồng hồ đếm ngược.
   cameraWrapper: {
-    width: 76,
-    height: 104,
     borderRadius: 12,
-    overflow: 'hidden',
-    position: 'absolute',
-    top: 92,
-    right: 12,
-    zIndex: 100,
     borderWidth: 2,
     borderColor: COLORS.accent,
     backgroundColor: COLORS.black,
-    elevation: 5,
-    shadowColor: COLORS.black,
-    shadowOpacity: 0.2,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
   },
   camera: {
     flex: 1,

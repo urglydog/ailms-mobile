@@ -1,9 +1,10 @@
 import { File, Paths } from 'expo-file-system';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
-import { PixelRatio, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
+import { DraggableCameraFrame } from '@/components/exam/DraggableCameraFrame';
 import type { ProctoringHandle, ProctoringRecording } from '@/components/ProctoringCameraView';
 import { useProctorFrameSender } from '@/hooks/useProctorFrameSender';
 import { RECORDING, SCREEN_CAPTURE_INTERVAL_MS } from '@/lib/proctoring/config';
@@ -41,6 +42,7 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
   const [ready, setReady] = useState(false);
   const [vision, setVision] = useState<'loading' | 'ready' | 'off'>('loading');
   const [expanded, setExpanded] = useState(false);
+  const toggleExpanded = useCallback(() => setExpanded((v) => !v), []);
   const source = useMemo(() => ({ html: buildProctorHtml(), baseUrl: `${WEB_URL}/` }), []);
 
   const fileRef = useRef<File | null>(null);
@@ -97,16 +99,15 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
           return;
         }
         const scale = Math.min(RECORDING.screenWidth / width, RECORDING.height / height);
-        // iOS nhận kích thước theo điểm (nhân với mật độ màn hình), Android nhận theo điểm ảnh.
-        const unit = Platform.OS === 'ios' ? PixelRatio.get() : 1;
         captureRef(screenRef, {
           format: 'jpg',
-          quality: 0.5,
           result: 'base64',
-          width: Math.round((width * scale) / unit),
-          height: Math.round((height * scale) / unit),
-          // Vẽ trực tiếp từ cây lớp giao diện để lớp chặn chụp màn hình không làm ảnh bị trắng.
-          useRenderInContext: Platform.OS === 'ios',
+          // iOS: chụp đúng cỡ thật rồi trang tự thu nhỏ. Ở chế độ `useRenderInContext` (vẽ trực tiếp từ cây lớp giao diện, để lớp chặn
+          // chụp màn hình không làm ảnh bị trắng) thư viện KHÔNG co ảnh theo width/height mà chỉ cắt lấy góc trên bên trái.
+          // Android: thư viện co ảnh đúng theo số điểm ảnh yêu cầu.
+          ...(Platform.OS === 'ios'
+            ? { quality: 0.4, useRenderInContext: true }
+            : { quality: 0.5, width: Math.round(width * scale), height: Math.round(height * scale) }),
         })
           .then((b64: string) => run(`window.pvScreen(${JSON.stringify(b64.replace(/\s/g, ''))})`))
           .catch((err: unknown) => {
@@ -219,7 +220,13 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
   };
 
   return (
-    <View style={[styles.wrapper, expanded ? styles.expanded : styles.collapsed]}>
+    <DraggableCameraFrame
+      width={expanded ? 234 : 108}
+      height={expanded ? 312 : 144}
+      onTap={toggleExpanded}
+      style={styles.wrapper}
+      accessibilityLabel="Khung camera: kéo để di chuyển, chạm để phóng to hoặc thu nhỏ"
+    >
       <WebView
         ref={webRef}
         source={source}
@@ -236,30 +243,15 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
         onRenderProcessGone={() => fail('process-gone')}
         style={styles.web}
       />
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => setExpanded((v) => !v)} accessibilityLabel="Phóng to hoặc thu nhỏ khung camera" />
       <View style={styles.badge} pointerEvents="none">
         <Text style={styles.badgeText}>{!ready ? 'Đang mở camera' : vision === 'loading' ? 'REC · đang tải AI' : 'REC'}</Text>
       </View>
-    </View>
+    </DraggableCameraFrame>
   );
 });
 
 const styles = StyleSheet.create({
-  // Đặt ngay dưới thanh trạng thái và dãy số câu hỏi; chạm để phóng to xem rõ lớp phủ.
-  wrapper: {
-    position: 'absolute',
-    top: 92,
-    right: 12,
-    zIndex: 100,
-    borderRadius: 12,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: COLORS.accent,
-    backgroundColor: COLORS.black,
-    elevation: 5,
-  },
-  collapsed: { width: 108, height: 144 },
-  expanded: { width: 234, height: 312 },
+  wrapper: { borderRadius: 12, borderWidth: 2, borderColor: COLORS.accent, backgroundColor: COLORS.black },
   web: { flex: 1, backgroundColor: COLORS.black },
   badge: { position: 'absolute', top: 5, left: 5, backgroundColor: COLORS.danger, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   badgeText: { color: COLORS.white, fontSize: 9, fontWeight: 'bold' },

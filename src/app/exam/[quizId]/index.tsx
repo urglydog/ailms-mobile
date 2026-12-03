@@ -474,9 +474,9 @@ export default function ExamScreen() {
       ) : (
         <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16 }}>
           {proctored ? (
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: COLORS.dangerTint, borderWidth: 1, borderColor: COLORS.dangerOnNight, borderRadius: 10, padding: 10, paddingRight: 128 }}>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: COLORS.dangerTint, borderWidth: 1, borderColor: COLORS.dangerOnNight, borderRadius: 10, padding: 10 }}>
               <ShieldAlert size={18} color={COLORS.danger} />
-              <Text style={{ flex: 1, color: COLORS.dangerInk, fontSize: 12 }}>Bài thi có giám sát: đang ghi hình khuôn mặt và màn hình bài thi. Bạn vui lòng không rời khỏi ứng dụng.</Text>
+              <Text style={{ flex: 1, color: COLORS.dangerInk, fontSize: 12 }}>Bài thi có giám sát: đang ghi hình khuôn mặt và màn hình bài thi. Bạn vui lòng không rời khỏi ứng dụng. Nếu khung camera che câu hỏi, bạn có thể kéo khung sang vị trí khác.</Text>
             </View>
           ) : null}
 

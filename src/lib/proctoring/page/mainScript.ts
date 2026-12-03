@@ -367,7 +367,15 @@ export const MAIN_SCRIPT = String.raw`
   // ───────── Lệnh từ app ─────────
   window.pvScreen = function (b64) {
     var img = new Image();
-    img.onload = function () { screenImg = img; };
+    img.onload = function () {
+      // Thu nhỏ một lần về đúng cỡ trong video: iPhone gửi ảnh cỡ thật, không để mỗi khung ghi hình phải co ảnh lớn.
+      var s = Math.min(1, REC.screenWidth / img.width, REC.height / img.height);
+      var small = document.createElement('canvas');
+      small.width = Math.max(1, Math.round(img.width * s));
+      small.height = Math.max(1, Math.round(img.height * s));
+      small.getContext('2d').drawImage(img, 0, 0, small.width, small.height);
+      screenImg = small;
+    };
     img.src = 'data:image/jpeg;base64,' + b64;
   };
   window.pvCapture = function () {

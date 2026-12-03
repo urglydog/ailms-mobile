@@ -1,6 +1,6 @@
 import { File, Paths } from 'expo-file-system';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
@@ -50,6 +50,7 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
   const fileRef = useRef<File | null>(null);
   const extRef = useRef<'mp4' | 'webm'>('mp4');
   const recStartedAtRef = useRef(0);
+  const timelineRef = useRef<{ gapMs: number; cutSec: number | null }>({ gapMs: 0, cutSec: null });
   const doneRef = useRef<((durationSec: number) => void) | null>(null);
   const failedRef = useRef(false);
 
@@ -99,17 +100,35 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
     },
   });
 
-  // Chụp màn hình bài thi mỗi giây để ghép vào video.
+  /** Vị trí hiện tại trong video giám sát (giây), không tính lúc rời ứng dụng. `null` khi chưa ghi hình. */
+  const videoOffsetSec = useCallback((): number | null => {
+    if (!recStartedAtRef.current) return null;
+    const { gapMs, cutSec } = timelineRef.current;
+    return cutSec ?? Math.max(0, Math.round((Date.now() - recStartedAtRef.current - gapMs) / 1000));
+  }, []);
+
+  // Rời ứng dụng làm camera và bộ ghi bị ngắt: báo trang kết thúc đoạn đang ghi, quay lại thì ghi tiếp đoạn mới.
+  // `inactive` (kéo thanh thông báo, hộp thoại hệ thống) không làm ngắt camera nên không xử lý.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'background') run('window.pvPause()');
+      else if (next === 'active') run('window.pvResume()');
+    });
+    return () => sub.remove();
+  }, [run]);
+
+  // Chụp màn hình bài thi định kỳ để ghép vào video.
   useEffect(() => {
     if (!isStarted || !ready) return;
-    let busy = false;
+    // Mốc bắt đầu lần chụp đang chạy. Lần chụp bị treo (do rời ứng dụng giữa chừng) quá 5 giây thì bỏ qua để chụp tiếp.
+    let busySince = 0;
     const timer = setInterval(() => {
       const target = screenRef.current;
-      if (busy || !target) return;
-      busy = true;
+      if (!target || AppState.currentState !== 'active' || Date.now() - busySince < 5000) return;
+      busySince = Date.now();
       target.measure((_x, _y, width, height) => {
         if (!width || !height) {
-          busy = false;
+          busySince = 0;
           return;
         }
         const scale = Math.min(RECORDING.screenWidth / width, RECORDING.height / height);
@@ -128,7 +147,7 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
             if (__DEV__) console.warn('[proctor] screen capture', err);
           })
           .finally(() => {
-            busy = false;
+            busySince = 0;
           });
       });
       // iOS chụp ảnh cỡ thật nên giãn nhịp, tránh làm chậm phần AI đang chạy trong trang.
@@ -155,7 +174,7 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
             resolve(null);
             return;
           }
-          const elapsed = () => Math.round((Date.now() - recStartedAtRef.current) / 1000);
+          const elapsed = () => videoOffsetSec() ?? 0;
           const timer = setTimeout(() => {
             doneRef.current = null;
             resolve(recording(elapsed()));
@@ -167,8 +186,9 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
           };
           run('window.pvFinish()');
         }),
+      offsetSec: videoOffsetSec,
     }),
-    [recording, run],
+    [recording, run, videoOffsetSec],
   );
 
   const handleMessage = (event: WebViewMessageEvent) => {
@@ -191,6 +211,7 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
           file.create();
           fileRef.current = file;
           recStartedAtRef.current = Date.now();
+          timelineRef.current = { gapMs: 0, cutSec: null };
         } catch {
           fail('file-create');
         }
@@ -201,6 +222,9 @@ export const ProctorWebView = forwardRef<ProctoringHandle, Props>(function Proct
         } catch (err) {
           if (__DEV__) console.warn('[proctor] write chunk', err);
         }
+        break;
+      case 'timeline':
+        timelineRef.current = { gapMs: msg.gapMs, cutSec: msg.cutSec };
         break;
       case 'rec-done':
         doneRef.current?.(msg.durationSec);

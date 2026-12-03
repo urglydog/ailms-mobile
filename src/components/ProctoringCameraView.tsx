@@ -15,6 +15,8 @@ export interface ProctoringRecording {
 export interface ProctoringHandle {
   /** Dừng ghi hình và trả file video (tối đa ~8s chờ; `null` nếu không có bản ghi). Gọi TRƯỚC khi gỡ camera. */
   finish: () => Promise<ProctoringRecording | null>;
+  /** Vị trí hiện tại trong video giám sát (giây) để gắn mốc cho vi phạm; `null`/không có thì dùng đồng hồ bài thi. */
+  offsetSec?: () => number | null;
 }
 
 interface Props {

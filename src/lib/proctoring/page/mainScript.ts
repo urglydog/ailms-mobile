@@ -23,12 +23,18 @@ export const MAIN_SCRIPT = String.raw`
   // Số đếm để chẩn đoán khi chạy thử.
   var diag = { frames: 0, faces: -1, screens: 0, violations: 0 };
   var chain = Promise.resolve();
+  // Mỗi lần rời ứng dụng rồi quay lại là một đoạn ghi mới, được nối tiếp vào cùng một file video.
+  var mimeType = null, stitcher = null, segment = 0, segmentStopped = Promise.resolve();
+  var cutAt = null, gapMs = 0, resumeToken = 0, resumeStartedAt = 0, lastChunkAt = 0;
 
   function post(msg) {
     if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(msg));
   }
   function log(text) { post({ type: 'log', text: String(text) }); }
-  function offsetSec() { return recStartedAt ? Math.round((Date.now() - recStartedAt) / 1000) : 0; }
+  // Mốc thời gian tính theo VIDEO (không gồm lúc rời ứng dụng) để người chấm bấm vào vi phạm là tới đúng đoạn.
+  function offsetSec() { return recStartedAt ? Math.round(((cutAt || Date.now()) - recStartedAt - gapMs) / 1000) : 0; }
+  function postTimeline() { post({ type: 'timeline', gapMs: gapMs, cutSec: cutAt === null ? null : offsetSec() }); }
+  function delay(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
   function violation(vtype, detail) {
     diag.violations += 1;
     if (!finished) post({ type: 'violation', vtype: vtype, detail: detail, offsetSec: offsetSec() });
@@ -36,29 +42,28 @@ export const MAIN_SCRIPT = String.raw`
   window.onerror = function (message) { log(message); };
 
   // ───────── Camera + micro ─────────
-  function acquire() {
+  function openCamera() {
     return navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
       audio: true
-    }).then(function (s) {
-      stream = s;
-      video.srcObject = s;
-      s.getTracks().forEach(function (t) { t.onended = reacquireIfNeeded; });
-      return video.play().then(function () { return s; });
     });
   }
-
-  var reacquiring = false;
-  function reacquireIfNeeded() {
-    if (finished || reacquiring || document.hidden || !stream) return;
-    var dead = stream.getTracks().some(function (t) { return t.readyState === 'ended'; });
-    if (!dead) { video.play().catch(function () {}); return; }
-    reacquiring = true;
-    stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); });
-    acquire().then(function (s) { startAudio(s); }).catch(function (e) { log('reacquire: ' + e); })
-      .then(function () { reacquiring = false; });
+  function attach(s) {
+    stream = s;
+    video.srcObject = s;
+    s.getTracks().forEach(function (t) { t.onended = onTrackEnded; });
+    return video.play().then(function () { return s; });
   }
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) reacquireIfNeeded(); });
+  function onTrackEnded() {
+    if (finished || document.hidden) return;
+    cutRecording('track-ended');
+    resumeRecording();
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) cutRecording('hidden');
+    else resumeRecording();
+  });
 
   // ───────── Ghi hình: màn hình bài thi (trái) + camera (phải) ─────────
   function drawContain(el, w, h, bx, by, bw, bh) {
@@ -109,30 +114,105 @@ export const MAIN_SCRIPT = String.raw`
     });
   }
 
-  function startRecording(s) {
-    var mime = pickMimeType();
-    if (!mime || !recCanvas.captureStream) { post({ type: 'fatal', reason: 'recorder-unsupported' }); return false; }
-    drawComposite();
-    setInterval(drawComposite, 1000 / REC.fps);
+  // Tạo một bộ ghi mới trên luồng camera hiện có. Trả về false khi máy không ghi hình được.
+  function startRecorder(s) {
     var out = recCanvas.captureStream(REC.fps);
     s.getAudioTracks().forEach(function (t) { out.addTrack(t); });
-    recorder = new MediaRecorder(out, {
-      mimeType: mime, videoBitsPerSecond: REC.videoBitsPerSecond, audioBitsPerSecond: REC.audioBitsPerSecond
+    var next = new MediaRecorder(out, {
+      mimeType: mimeType, videoBitsPerSecond: REC.videoBitsPerSecond, audioBitsPerSecond: REC.audioBitsPerSecond
     });
-    recorder.ondataavailable = function (e) {
-      if (!e.data || e.data.size === 0) return;
+    segment += 1;
+    var id = segment;
+    if (stitcher && id > 1) chain = chain.then(function () { stitcher.nextSegment(); });
+    next.ondataavailable = function (e) {
+      // Dữ liệu đến trễ của bộ ghi cũ (sau khi đã có bộ ghi mới) bị bỏ qua để không làm hỏng file.
+      if (id !== segment || !e.data || e.data.size === 0) return;
       gotChunk = true;
+      lastChunkAt = Date.now();
       var data = e.data;
-      // Gửi tuần tự để các đoạn được ghép đúng thứ tự.
-      chain = chain.then(function () { return blobToBase64(data); })
-        .then(function (b64) { post({ type: 'chunk', data: b64 }); })
-        .catch(function (err) { log('chunk: ' + err); });
+      // Xử lý tuần tự để các đoạn được ghép đúng thứ tự.
+      chain = chain.then(function () {
+        if (!stitcher) return data;
+        return data.arrayBuffer().then(function (buf) {
+          var bytes = stitcher.push(new Uint8Array(buf));
+          return bytes.length ? new Blob([bytes], { type: 'video/mp4' }) : null;
+        });
+      }).then(function (blob) {
+        if (blob) return blobToBase64(blob).then(function (b64) { post({ type: 'chunk', data: b64 }); });
+      }).catch(function (err) { log('chunk: ' + err); });
     };
-    recorder.onstop = function () {
-      chain.then(function () { post({ type: 'rec-done', durationSec: offsetSec() }); stopMedia(); });
-    };
-    post({ type: 'rec-start', ext: mime.indexOf('mp4') >= 0 ? 'mp4' : 'webm' });
-    recorder.start(REC.chunkMs);
+    segmentStopped = new Promise(function (resolve) {
+      next.onstop = function () {
+        resolve();
+        // Hệ điều hành tự dừng bộ ghi (không phải do nộp bài): ghi tiếp bằng đoạn mới.
+        if (id === segment && !finished && cutAt === null) {
+          cutRecording('stopped');
+          setTimeout(resumeRecording, 500);
+        }
+      };
+    });
+    next.onerror = function (e) { log('recorder: ' + (e && e.error)); };
+    next.start(REC.chunkMs);
+    recorder = next;
+    lastChunkAt = Date.now();
+  }
+
+  // Kết thúc đoạn đang ghi (rời ứng dụng hoặc bộ ghi bị hỏng). Chỉ MP4 nối đoạn được; định dạng khác giữ nguyên một bộ ghi.
+  function cutRecording(reason, at) {
+    if (finished || !stitcher || !recStartedAt || cutAt !== null) return;
+    // Lệnh tạm dừng có thể đến trễ (lúc đã quay lại app), khi đó lấy mốc của dữ liệu ghi cuối cùng.
+    cutAt = at || Math.min(Date.now(), lastChunkAt + REC.chunkMs);
+    log('tam dung ghi: ' + reason);
+    postTimeline();
+    try { if (recorder && recorder.state !== 'inactive') recorder.stop(); } catch (e) { log('stop: ' + e); }
+  }
+
+  // Mở lại camera + micro và ghi đoạn mới. Chưa mở được thì thử lại.
+  function resumeRecording() {
+    if (finished || document.hidden) return;
+    if (!stitcher) { video.play().catch(function () {}); return; }
+    if (cutAt === null || Date.now() - resumeStartedAt < 8000) return;
+    resumeStartedAt = Date.now();
+    resumeToken += 1;
+    var token = resumeToken;
+    if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); });
+    stream = null;
+    Promise.race([segmentStopped, delay(1500)]).then(openCamera).then(function (s) {
+      if (token !== resumeToken || finished) { s.getTracks().forEach(function (t) { t.stop(); }); return null; }
+      return attach(s).then(function () {
+        if (token !== resumeToken || finished) return;
+        startRecorder(s);
+        gapMs += Date.now() - cutAt;
+        cutAt = null;
+        resumeStartedAt = 0;
+        postTimeline();
+        startAudio(s);
+        log('da ghi tiep');
+      });
+    }).catch(function (e) {
+      log('resume: ' + e);
+      if (token !== resumeToken) return;
+      resumeStartedAt = 0;
+      setTimeout(resumeRecording, 2000);
+    });
+  }
+
+  // Phòng khi hệ điều hành không báo gì: đang mở mà lâu không có dữ liệu ghi thì làm đoạn mới; đang chờ ghi tiếp thì thử lại.
+  setInterval(function () {
+    if (finished || document.hidden || !recStartedAt) return;
+    if (cutAt === null && Date.now() - lastChunkAt > 8000) cutRecording('no-data', lastChunkAt);
+    if (cutAt !== null) resumeRecording();
+  }, 3000);
+
+  function startRecording(s) {
+    mimeType = pickMimeType();
+    if (!mimeType || !recCanvas.captureStream) { post({ type: 'fatal', reason: 'recorder-unsupported' }); return false; }
+    var mp4 = mimeType.indexOf('mp4') >= 0;
+    if (mp4) stitcher = createMp4Stitcher();
+    drawComposite();
+    setInterval(drawComposite, 1000 / REC.fps);
+    post({ type: 'rec-start', ext: mp4 ? 'mp4' : 'webm' });
+    startRecorder(s);
     recStartedAt = Date.now();
     setTimeout(function () {
       if (!gotChunk && !finished && !document.hidden) post({ type: 'fatal', reason: 'no-recording-data' });
@@ -422,10 +502,16 @@ export const MAIN_SCRIPT = String.raw`
   window.pvMarkRecordedParts = function (parts) { overlay.markRecordedParts(parts); };
   window.pvFinish = function () {
     if (finished) return;
+    var duration = offsetSec();
     finished = true;
     if (recorder && recorder.state !== 'inactive') recorder.stop();
-    else { post({ type: 'rec-done', durationSec: offsetSec() }); stopMedia(); }
+    // Chờ bộ ghi trả nốt dữ liệu rồi mới báo xong.
+    Promise.race([segmentStopped, delay(2000)])
+      .then(function () { return chain; })
+      .then(function () { post({ type: 'rec-done', durationSec: duration }); stopMedia(); });
   };
+  window.pvPause = function () { cutRecording('app-background'); };
+  window.pvResume = function () { resumeRecording(); };
 
   setInterval(function () {
     if (finished) return;
@@ -438,7 +524,7 @@ export const MAIN_SCRIPT = String.raw`
     post({ type: 'fatal', reason: 'no-getusermedia' });
     return;
   }
-  acquire().then(function (s) {
+  openCamera().then(attach).then(function (s) {
     if (!startRecording(s)) { stopMedia(); return; }
     post({ type: 'camera-ready' });
     startAudio(s);

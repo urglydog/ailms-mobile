@@ -286,7 +286,7 @@ export default function ExamScreen() {
       const res = await quizzesApi.recordViolation(attempt.attemptId, {
         type,
         detail,
-        clientOffsetSec: clientOffsetSec ?? secondsSince(examStartMs.current),
+        clientOffsetSec: clientOffsetSec ?? camRef.current?.offsetSec?.() ?? secondsSince(examStartMs.current),
       });
       if (ADVISORY_VIOLATIONS.has(type) && !res.shouldAutoSubmit) {
         setViolationNotice({ text: `Hệ thống đã ghi nhận: ${VIOLATION_LABELS[type]}. Bạn vui lòng nhìn vào màn hình và giữ tư thế làm bài.`, advisory: true });

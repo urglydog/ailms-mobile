@@ -6,6 +6,8 @@ export type ProctorPageMessage =
   | { type: 'rec-start'; ext: 'mp4' | 'webm' }
   | { type: 'chunk'; data: string }
   | { type: 'rec-done'; durationSec: number }
+  /** Rời ứng dụng / ghi tiếp: `cutSec` khác null khi đang tạm dừng ghi, `gapMs` là tổng thời gian không ghi. */
+  | { type: 'timeline'; gapMs: number; cutSec: number | null }
   | { type: 'fatal'; reason: string }
   | { type: 'vision'; state: 'ready' | 'off'; reason?: string }
   | { type: 'status'; status: string }

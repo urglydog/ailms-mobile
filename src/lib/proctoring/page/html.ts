@@ -3,6 +3,7 @@ import { PROCTORING_THRESHOLDS, RECORDING, VISION_PATHS } from '@/lib/proctoring
 import { LOGIC_SCRIPT } from './logicScript';
 import { MAIN_SCRIPT } from './mainScript';
 import { OVERLAY_SCRIPT } from './overlayScript';
+import { STITCH_SCRIPT } from './stitchScript';
 
 /** Trang HTML giám sát thi nhúng trong app (nạp bằng WebView với `baseUrl` là web LinguaLearn để tải được model/wasm cùng nguồn). */
 export function buildProctorHtml(): string {
@@ -18,7 +19,7 @@ export function buildProctorHtml(): string {
     '<video id="cam" autoplay muted playsinline></video><canvas id="overlay"></canvas>',
     `<canvas id="rec" width="${width}" height="${RECORDING.height}"></canvas>`,
     `<script>window.PV=${config};</script>`,
-    `<script>${LOGIC_SCRIPT}\n${OVERLAY_SCRIPT}\n${MAIN_SCRIPT}</script>`,
+    `<script>${LOGIC_SCRIPT}\n${OVERLAY_SCRIPT}\n${STITCH_SCRIPT}\n${MAIN_SCRIPT}</script>`,
     '</body></html>',
   ].join('');
 }

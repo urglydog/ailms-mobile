@@ -23,6 +23,7 @@ import { courseResourcesApi } from '@/lib/api/courseResources';
 import { BackButton } from '@/components/BackButton';
 import { OverviewTab } from '@/components/lesson/OverviewTab';
 import { StudyPlanTab } from '@/components/lesson/StudyPlanTab';
+import { NotesTab } from '@/components/lesson/NotesTab';
 import { QnaTab } from '@/components/lesson/QnaTab';
 import { GradebookTab } from '@/components/lesson/GradebookTab';
 import { ResourcesTab } from '@/components/lesson/ResourcesTab';
@@ -41,7 +42,7 @@ import type { ChapterNav, LessonNav } from '@/types/lesson';
 import { COLORS } from '@/lib/theme/colors';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Lock, PlayCircle } from 'lucide-react-native';
+import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Lock, PlayCircle, Sparkles } from 'lucide-react-native';
 import { MOTION } from '@/lib/theme/tokens';
 
 const STAGE_LABELS: Record<string, string> = {
@@ -83,13 +84,14 @@ function buildChunkSteps(totalChunks: number): PipelineStep[] {
 // resources, reviews). Trước đây (08/10/2026) chỉ là 1 nút điều hướng sang màn `/materials/
 // [courseId]` riêng — không phải tab thật, cũng không có badge số lượng như web. Nội dung tab
 // (bài tập GV giao + học liệu) dùng chung `MaterialsWorkspace` với màn `/materials/[courseId]`.
-type MainTab = 'lectures' | 'overview' | 'study-plan' | 'qna' | 'materials' | 'gradebook' | 'resources' | 'reviews' | 'tutor' | 'transcript';
+type MainTab = 'lectures' | 'overview' | 'study-plan' | 'notes' | 'qna' | 'materials' | 'gradebook' | 'resources' | 'reviews' | 'tutor' | 'transcript';
 
 const MAIN_TABS: { key: MainTab; label: string }[] = [
   // UI v3 (giống Udemy): tab đầu tiên là danh sách bài giảng — chuyển bài không phải kéo qua mô tả.
   { key: 'lectures', label: 'Bài giảng' },
   { key: 'overview', label: 'Tổng quan' },
   { key: 'study-plan', label: 'Lộ trình AI' },
+  { key: 'notes', label: 'Ghi chú' },
   { key: 'qna', label: 'Hỏi đáp' },
   { key: 'materials', label: 'Học liệu' },
   { key: 'tutor', label: 'AI Gia sư' },
@@ -417,6 +419,7 @@ export default function LessonPlayerScreen() {
     return null;
   };
   const audioSrc = resolveAudio();
+  const [dubPending, setDubPending] = useState(false);
   // Video tải lên phát bằng expo-video (iOS AVPlayer/Android ExoPlayer) — chỉ tạo nguồn khi có `videoUrl`
   // và không phải YouTube. Bài YouTube phát trong WebView (IFrame API) qua `YouTubeController`; cả hai nguồn
   // đều đưa ra cùng giao diện `PlayerLike` (biến `player` bên dưới) nên thanh điều khiển, phụ đề, transcript,
@@ -719,9 +722,9 @@ export default function LessonPlayerScreen() {
         onClose={() => setShowSubModal(false)}
       />
 
-      {typeof window !== 'undefined' && audioSrc ? <DubAudioSync key={currentLang?.code} track={track!} video={player} muted={dubMuted} /> : null}
+      {typeof window !== 'undefined' && audioSrc ? <DubAudioSync key={currentLang?.code} track={track!} video={player} muted={dubMuted} onPendingChange={setDubPending} /> : null}
 
-      <ScrollView style={{ flex: 1 }}>
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, gap: 2 }}>
         <Text style={{ color: COLORS.inkFaint, fontSize: 12.5, fontWeight: '600' }} numberOfLines={1}>
           Bài {lessonIdx + 1}/{flatLessons.length} · {lesson.courseTitle}
@@ -745,6 +748,12 @@ export default function LessonPlayerScreen() {
             setSelectedVoiceName(def?.voiceName ?? null);
           }}
         />
+
+        {dubPending && audioSrc ? (
+          <Text accessibilityLiveRegion="polite" style={{ color: COLORS.inkMuted, fontSize: 12.5, backgroundColor: COLORS.tint, borderRadius: 8, padding: 10 }}>
+            Đoạn này đang được lồng tiếng — tạm phát tiếng gốc.
+          </Text>
+        ) : null}
 
         {/* Công tắc "Nghe bản gốc" như web (`DubbingBar`): bật = nghe âm thanh gốc (bỏ giọng lồng tiếng);
             tắt = quay lại giọng lồng tiếng vừa dùng, hoặc giọng đã sẵn sàng đầu tiên. */}
@@ -872,7 +881,29 @@ export default function LessonPlayerScreen() {
             allLessons={lesson.chapters.flatMap((c) => c.lessons).map((l) => ({ lessonId: l.lessonId, durationSec: l.durationSec }))}
           />
         )}
-        {mainTab === 'qna' && <QnaTab lessonId={lesson.lessonId} enrolled={lesson.enrolled} courseSlug={lesson.courseSlug} />}
+        {mainTab === 'notes' && (
+          <NotesTab
+            key={lesson.lessonId}
+            lessonId={lesson.lessonId}
+            enrolled={lesson.enrolled}
+            courseSlug={lesson.courseSlug}
+            player={player}
+            hasPlayer={hasPlayer}
+            onSeek={(targetLessonId, sec) => {
+              if (targetLessonId === lesson.lessonId) {
+                if (hasPlayer) seekAndPlay(player, sec);
+              } else {
+                router.replace(`/lessons/${targetLessonId}?seek=${sec}` as Href);
+              }
+            }}
+          />
+        )}
+        {mainTab === 'qna' && (
+          <>
+            {lesson.enrolled ? <AskTutorBanner onPress={() => setMainTab('tutor')} /> : null}
+            <QnaTab lessonId={lesson.lessonId} enrolled={lesson.enrolled} courseSlug={lesson.courseSlug} />
+          </>
+        )}
         {mainTab === 'materials' && (
           <View style={{ padding: 16 }}>
             <MaterialsWorkspace
@@ -1017,6 +1048,23 @@ function LessonNavRow({ lesson, number, active, locked }: { lesson: LessonNav; n
       </View>
       <StatusIcon size={18} color={iconColor} />
     </Pressable>
+  );
+}
+
+/** Gợi ý hỏi Gia sư AI trước khi đăng câu hỏi — như đầu tab Hỏi đáp trên web. */
+function AskTutorBanner({ onPress }: { onPress: () => void }) {
+  return (
+    <View style={{ marginHorizontal: 12, marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: COLORS.tint, gap: 8 }}>
+      <Text style={{ color: COLORS.ink, fontSize: 13.5, fontWeight: '600' }}>Hỏi AI Gia sư trước để có câu trả lời ngay</Text>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 999, backgroundColor: COLORS.accent }}
+      >
+        <Sparkles size={15} color={COLORS.white} />
+        <Text style={{ color: COLORS.white, fontWeight: '700', fontSize: 12.5 }}>Hỏi AI Gia sư</Text>
+      </Pressable>
+    </View>
   );
 }
 

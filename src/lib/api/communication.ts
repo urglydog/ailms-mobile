@@ -37,6 +37,10 @@ export const lessonChatApi = {
   getHistory(lessonId: number): Promise<LessonChatMessage[]> {
     return api.get<LessonChatMessage[]>(`/api/v1/lessons/${lessonId}/chats`);
   },
+  /** Người hỏi hoặc giảng viên chọn câu trả lời hay nhất; `null` = bỏ đánh dấu. */
+  setBestAnswer(lessonId: number, questionId: string, answerId: string | null): Promise<void> {
+    return api.put<void>(`/api/v1/lessons/${lessonId}/chats/${questionId}/best-answer`, { answerId });
+  },
 };
 
 // ==================== Tin nhắn Học viên ↔ Giảng viên ====================

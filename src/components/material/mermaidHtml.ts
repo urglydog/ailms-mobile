@@ -41,7 +41,8 @@ export function buildMermaidHtml(mermaidCode: string, direction?: MermaidDirecti
           <pre class="mermaid" id="graph">${codeToRender.replace(/</g, '&lt;')}</pre>
         </div>
         <script>
-          mermaid.initialize({ startOnLoad: true, theme: 'default' });
+          // 'strict': nhãn sơ đồ (do AI sinh hoặc người dùng sửa) không được chạy HTML/mã trong WebView.
+          mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'strict' });
 
           /* Vẽ SVG đã render ra <canvas> rồi xuất PNG (data URL) — KHÔNG xuất .svg thẳng nữa: hầu
              hết app chat (Zalo, Messenger...) mặc định cảnh báo "nội dung không an toàn" với mọi

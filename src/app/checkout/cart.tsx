@@ -8,9 +8,11 @@ import { ApiError } from '@/lib/api/client';
 import { PaymentAbortedError, purchaseBatchWithPayOs } from '@/lib/payment/payosCheckout';
 import { paymentsApi } from '@/lib/api/payments';
 import { CouponSection } from '@/components/checkout/CouponSection';
+import { OrderTotals } from '@/components/checkout/OrderTotals';
 import { useCartBundleMatches } from '@/hooks/useCartBundleMatches';
 import { useCheckoutCoupons } from '@/hooks/useCheckoutCoupons';
 import { getReferralCodesFor } from '@/lib/referral';
+import { buildOrderBreakdown } from '@/lib/shop/orderPricing';
 import { BackButton } from '@/components/BackButton';
 import type { PaymentRecord } from '@/types/payment';
 import { QueryError } from '@/components/QueryError';
@@ -141,23 +143,15 @@ export default function CartCheckoutScreen() {
     );
   }
 
-  const totalOriginal = cartItems.reduce((sum, item) => sum + item.price, 0);
-  const totalFinalPrice = cartItems.reduce(
-    (sum, item) => sum + (bundleMatch.priceByCartCourseId.get(item.courseId) ?? coupons.prices.get(item.courseId)?.finalPrice ?? item.price),
-    0,
+  const breakdown = buildOrderBreakdown(
+    cartItems.map((item) => coupons.linePricing(item.courseId, item.price, bundleMatch.priceByCartCourseId.get(item.courseId))),
+    coupons.appliedCode !== null,
   );
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
       <Stack.Screen options={{ headerShown: true, title: 'Thanh toán giỏ hàng', headerLeft: () => <BackButton /> }} />
       <Text style={{ color: COLORS.ink, fontSize: 18, fontWeight: '700' }}>Thanh toán {cartItems.length} khoá học</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-        <Text style={{ fontSize: 22, fontWeight: '700', color: COLORS.accentDark }}>{totalFinalPrice.toLocaleString('vi-VN')}đ</Text>
-        {totalFinalPrice < totalOriginal ? (
-          <Text style={{ color: COLORS.inkFaint, textDecorationLine: 'line-through' }}>{totalOriginal.toLocaleString('vi-VN')}đ</Text>
-        ) : null}
-      </View>
-
       <TextInput placeholderTextColor={COLORS.inkFaint}
         placeholder="Họ tên xuất hoá đơn (không bắt buộc)"
         value={billingName}
@@ -182,6 +176,7 @@ export default function CartCheckoutScreen() {
         onApplyCode={(c) => void coupons.applyCode(c)}
         onRemoveCode={coupons.removeCode}
       />
+      <OrderTotals count={cartItems.length} breakdown={breakdown} couponCode={coupons.appliedCode} />
 
       {error ? <Text style={{ color: COLORS.danger }}>{error}</Text> : null}
 

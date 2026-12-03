@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 
 import { ApiError } from '@/lib/api/client';
 import { coursesApi } from '@/lib/api/courses';
@@ -14,18 +14,21 @@ import { useAuth } from '@/lib/auth/AuthContext';
 import { BackButton } from '@/components/BackButton';
 import { LiveBanner } from '@/components/course/LiveBanner';
 import { BundleUpsellWidget } from '@/components/course/BundleUpsellWidget';
+import { CourseBulletSection, CourseOutcomes } from '@/components/course/CourseGoals';
+import { PromoCountdown } from '@/components/course/PromoCountdown';
 import { CourseDubbingPanel } from '@/components/course/CourseDubbingPanel';
 import { RelatedCourses } from '@/components/course/RelatedCourses';
 import type { CourseChapter } from '@/types/course';
 import type { CourseReview } from '@/types/review';
 import { COLORS } from '@/lib/theme/colors';
+import { WEB_URL } from '@/lib/webUrl';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { CourseThumb } from '@/components/ui/CourseThumb';
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer';
 import { LEVELS } from '@/components/course/CourseFiltersModal';
 import { ELEVATION } from '@/lib/theme/tokens';
-import { Clock, Heart, Lock, PlayCircle, Star, Users } from 'lucide-react-native';
+import { Clock, Heart, Lock, PlayCircle, Share2, Star, Users } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReactNode } from 'react';
 
@@ -135,6 +138,19 @@ export default function CourseDetailScreen() {
       <View style={{ gap: 10 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
           <Text style={{ fontSize: 22, lineHeight: 28, fontWeight: '800', color: COLORS.ink, flex: 1 }} accessibilityRole="header">{course.title}</Text>
+          <Pressable
+            onPress={() => {
+              // Bảng chia sẻ gốc của máy: gửi qua ứng dụng khác hoặc chép liên kết.
+              const url = `${WEB_URL}/courses/${course.slug}`;
+              void Share.share({ message: `${course.title}\n${url}`, title: course.title }).catch(() => {});
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Chia sẻ khoá học"
+            style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surfaceRaised, borderWidth: 1, borderColor: COLORS.line }}
+          >
+            <Share2 size={19} color={COLORS.inkMuted} />
+          </Pressable>
           {isAuthenticated ? (
             <Pressable
               onPress={() => wishlistMutation.mutate()}
@@ -165,6 +181,9 @@ export default function CourseDetailScreen() {
 
       <LiveBanner courseId={course.id} />
       <CourseDubbingPanel languages={course.dubbedLanguages ?? []} />
+      <CourseOutcomes lines={course.learningOutcomes} />
+
+      <CourseBulletSection heading="Yêu cầu" lines={course.requirements} />
 
       {course.description ? (
         <View style={{ gap: 6 }}>
@@ -196,6 +215,8 @@ export default function CourseDetailScreen() {
           ))}
         </View>
       </View>
+
+      <CourseBulletSection heading="Khoá học này dành cho ai" lines={course.targetAudience} />
 
       {(course.isFree && (course.requiresPassword || enrollError)) || (!course.isFree && isAuthenticated) ? (
         <View style={{ gap: 8 }}>
@@ -246,6 +267,7 @@ export default function CourseDetailScreen() {
             <Text style={{ fontSize: 12, color: COLORS.inkFaint, textDecorationLine: 'line-through' }}>{course.price.toLocaleString('vi-VN')}đ</Text>
           ) : null}
           <Text style={{ fontSize: 20, fontWeight: '800', color: course.isFree ? COLORS.success : COLORS.ink }}>{priceLabel}</Text>
+          {!course.isFree && course.discountPercent ? <PromoCountdown endsAt={course.discountEndsAt} /> : null}
         </View>
         <PressableScale
           onPress={primaryAction.onPress}

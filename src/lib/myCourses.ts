@@ -39,12 +39,15 @@ export function filterAndSort(courses: Enrollment[], q: { status: StatusFilter; 
   });
 }
 
-/** Khoá đang học dở gần nhất (chưa học bài nào thì theo ngày ghi danh). */
-export function pickContinue(courses: Enrollment[]): Enrollment | null {
-  const inProgress = courses.filter((c) => statusOf(c) === 'in-progress');
-  if (inProgress.length === 0) return null;
+/** Mọi khoá đang học, truy cập gần nhất trước (chưa học bài nào thì theo ngày ghi danh). */
+export function pickInProgress(courses: Enrollment[]): Enrollment[] {
   const touched = (c: Enrollment) => time(c.lastAccessedAt) || time(c.enrolledAt);
-  return [...inProgress].sort((a, b) => touched(b) - touched(a))[0] ?? null;
+  return courses.filter((c) => statusOf(c) === 'in-progress').sort((a, b) => touched(b) - touched(a));
+}
+
+/** Khoá đang học dở gần nhất. */
+export function pickContinue(courses: Enrollment[]): Enrollment | null {
+  return pickInProgress(courses)[0] ?? null;
 }
 
 /** Khoá hoàn thành gần nhất — cho khối chúc mừng khi không còn khoá đang học. */

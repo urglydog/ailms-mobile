@@ -50,6 +50,8 @@ export interface LessonChatMessage {
   timestamp: string;
   parentId?: string;
   isInstructor: boolean;
+  /** Chỉ có trên câu hỏi gốc: id câu trả lời hay nhất. */
+  bestAnswerId?: string | null;
 }
 
 // ── Bài tập (khớp AssignmentItem/AssignmentSubmissionItem/StudentAssignmentItem phía

@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
 
 import { ApiError } from '@/lib/api/client';
 import { usersApi } from '@/lib/api/users';
@@ -18,7 +18,13 @@ export default function ChangePasswordScreen() {
 
   const changePassword = useMutation({
     mutationFn: () => usersApi.changePassword({ currentPassword, newPassword }),
-    onSuccess: () => router.back(),
+    onSuccess: () => {
+      Alert.alert(
+        'Đổi mật khẩu',
+        'Đổi mật khẩu thành công! Để bảo vệ tài khoản, bạn vui lòng đăng nhập lại bằng mật khẩu mới trên các thiết bị.',
+      );
+      router.back();
+    },
   });
 
   const handleSubmit = () => {

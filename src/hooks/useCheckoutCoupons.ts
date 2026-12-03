@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { ApiError } from '@/lib/api/client';
 import { couponsApi } from '@/lib/api/coupons';
+import type { OrderLinePricing } from '@/lib/shop/orderPricing';
 import type { AvailableCoupon, CouponPriceRes } from '@/types/payment';
 
 /**
@@ -16,6 +17,8 @@ export function useCheckoutCoupons(courseIds: number[]) {
   const [selectedId, setSelectedId] = useState<number | null | undefined>(undefined);
   const [appliedCode, setAppliedCode] = useState<string | null>(null);
   const [prices, setPrices] = useState<Map<number, CouponPriceRes>>(new Map());
+  // Giá chỉ tính khuyến mãi đã chọn (không mã) — để tách "khuyến mãi" khỏi "mã" trong tóm tắt đơn.
+  const [promoPrices, setPromoPrices] = useState<Map<number, CouponPriceRes>>(new Map());
   const [applying, setApplying] = useState(false);
   const [codeError, setCodeError] = useState<string | null>(null);
 
@@ -44,13 +47,19 @@ export function useCheckoutCoupons(courseIds: number[]) {
   useEffect(() => {
     if (!idsKey || selectedId === undefined) return;
     let cancelled = false;
-    couponsApi
-      .previewManyManual(idsKey.split(',').map(Number), selectedId ?? undefined, appliedCode ?? undefined)
-      .then((m) => {
-        if (!cancelled) setPrices(m);
+    const ids = idsKey.split(',').map(Number);
+    const promoReq = couponsApi.previewManyManual(ids, selectedId ?? undefined);
+    const fullReq = appliedCode ? couponsApi.previewManyManual(ids, selectedId ?? undefined, appliedCode) : promoReq;
+    Promise.all([promoReq, fullReq])
+      .then(([promo, full]) => {
+        if (cancelled) return;
+        setPromoPrices(promo);
+        setPrices(full);
       })
       .catch(() => {
-        if (!cancelled) setPrices(new Map());
+        if (cancelled) return;
+        setPromoPrices(new Map());
+        setPrices(new Map());
       });
     return () => {
       cancelled = true;
@@ -88,7 +97,22 @@ export function useCheckoutCoupons(courseIds: number[]) {
     setCodeError(null);
   }, []);
 
+  /**
+   * Máy chủ chỉ lấy 1 ưu đãi tốt nhất cho mỗi khóa, không cộng dồn khuyến mãi với mã: `prices` là giá sẽ chốt
+   * (khuyến mãi + mã), `promoPrices` là giá nếu chỉ có khuyến mãi.
+   */
+  const linePricing = (courseId: number, original: number, bundlePrice?: number): OrderLinePricing => {
+    const full = prices.get(courseId);
+    return {
+      original,
+      promoPrice: promoPrices.get(courseId)?.finalPrice ?? original,
+      codePrice: appliedCode && full?.enteredCodeValid ? full.finalPrice : null,
+      bundlePrice,
+    };
+  };
+
   return {
+    linePricing,
     available,
     loading,
     selectedId,

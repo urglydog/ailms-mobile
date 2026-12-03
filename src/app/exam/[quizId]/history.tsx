@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 
 import { ApiError } from '@/lib/api/client';
@@ -7,6 +8,9 @@ import { quizzesApi } from '@/lib/api/quizzes';
 import { BackButton } from '@/components/BackButton';
 import type { QuizAttemptHistoryItem } from '@/types/quiz';
 import { COLORS } from '@/lib/theme/colors';
+
+/** Chỉ hiện vài lượt gần nhất, còn lại mở thêm khi cần. */
+const HISTORY_PREVIEW = 5;
 
 export default function ExamHistoryScreen() {
   const { quizId } = useLocalSearchParams<{ quizId: string }>();
@@ -16,6 +20,9 @@ export default function ExamHistoryScreen() {
     queryFn: () => quizzesApi.getAttemptHistory(Number(quizId)),
     enabled: !!quizId,
   });
+  const [showAll, setShowAll] = useState(false);
+  // Lượt mới nhất lên đầu.
+  const rows = [...(data ?? [])].sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime());
 
   return (
     <View style={{ flex: 1 }}>
@@ -38,7 +45,16 @@ export default function ExamHistoryScreen() {
         </View>
       ) : (
         <FlatList
-          data={data}
+          data={showAll ? rows : rows.slice(0, HISTORY_PREVIEW)}
+          ListFooterComponent={
+            rows.length > HISTORY_PREVIEW ? (
+              <Pressable onPress={() => setShowAll((v) => !v)} accessibilityRole="button" style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: COLORS.accentDark, fontWeight: '700' }}>
+                  {showAll ? 'Thu gọn lịch sử' : `Xem thêm ${rows.length - HISTORY_PREVIEW} lượt cũ hơn`}
+                </Text>
+              </Pressable>
+            ) : null
+          }
           keyExtractor={(item) => String(item.id)}
           contentContainerStyle={{ padding: 16, gap: 10 }}
           renderItem={({ item }) => <HistoryRow item={item} />}

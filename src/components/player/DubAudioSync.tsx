@@ -12,17 +12,22 @@ const DRIFT_TOLERANCE_SEC = 0.6;
 /** Giữa 2 lần tự tua giọng tối thiểu (ms) — chống vòng lặp "tua → chưa kịp cập nhật → tua tiếp". */
 const MIN_SEEK_GAP_MS = 1500;
 
-/** Chọn file giọng + mốc offset theo `BR-CHUNK-05` (giống `resolveAudio` của `fe` DualPlayer). */
-function resolveAudio(track: AudioTrack, sec: number): { src: string | null; offsetSec: number } {
-  if (track.finalUrl) return { src: track.finalUrl, offsetSec: 0 };
-  const chunk = track.chunks.find((c) => sec >= c.startSec && sec < c.endSec) ?? track.chunks[0];
-  return { src: chunk?.fileUrl ?? null, offsetSec: chunk?.startSec ?? 0 };
+/**
+ * Chọn file giọng + mốc offset theo `BR-CHUNK-05` (giống `fe/lib/player/resolveAudio.ts`). Đoạn đang xem chưa lồng tiếng
+ * xong thì trả `src: null` + `pending` để nghe tiếng gốc, KHÔNG rơi về đoạn đầu (sẽ im lặng vì vượt quá độ dài file).
+ */
+function resolveAudio(track: AudioTrack, sec: number): { src: string | null; offsetSec: number; pending: boolean } {
+  if (track.finalUrl) return { src: track.finalUrl, offsetSec: 0, pending: false };
+  const chunk = track.chunks.find((c) => sec >= c.startSec && sec < c.endSec);
+  if (!chunk?.fileUrl) return { src: null, offsetSec: 0, pending: true };
+  return { src: chunk.fileUrl, offsetSec: chunk.startSec, pending: false };
 }
 
-function silence(video: PlayerLike) {
+/** Tắt tiếng video khi đang nghe giọng lồng tiếng; bật lại khi đoạn này phải nghe tiếng gốc. */
+function setVideoSilent(video: PlayerLike, silent: boolean) {
   try {
-    video.muted = true;
-    if (video.volume !== undefined) video.volume = 0;
+    video.muted = silent;
+    if (video.volume !== undefined) video.volume = silent ? 0 : 1;
   } catch {
     // Player đã giải phóng.
   }
@@ -38,14 +43,25 @@ function applyMuted(dub: { muted: boolean }, muted: boolean) {
 
 /**
  * Phát giọng lồng tiếng bám theo video (không render gì) — cổng từ `fe` `useDualPlayerSync`:
- *  - video luôn câm, mọi âm thanh đến từ giọng lồng tiếng (nghe giọng gốc = chọn "Âm thanh gốc");
+ *  - video câm, âm thanh đến từ giọng lồng tiếng (trừ đoạn chưa lồng tiếng xong thì nghe tiếng gốc);
  *  - mỗi 250ms so TRẠNG THÁI THẬT của giọng với video: video phát mà giọng chưa phát thì phát lại
  *    (web đặt `playing=true` ngay khi gọi `play()` dù trình duyệt có thể từ chối → không thể tin cờ
  *    `playing`, phải đọc `currentStatus`); video dừng thì dừng giọng; chỉ tua khi lệch quá ngưỡng.
  * Tách component riêng để chỉ mount phía client (`Audio` không tồn tại khi render server web) và
  * để đổi ngôn ngữ thì remount theo `key`.
  */
-export function DubAudioSync({ track, video, muted }: { track: AudioTrack; video: PlayerLike; muted: boolean }) {
+export function DubAudioSync({
+  track,
+  video,
+  muted,
+  onPendingChange,
+}: {
+  track: AudioTrack;
+  video: PlayerLike;
+  muted: boolean;
+  /** Báo cho màn bài học khi đang phải nghe tạm tiếng gốc. */
+  onPendingChange?: (pending: boolean) => void;
+}) {
   const [resolved, setResolved] = useState(() => resolveAudio(track, video.currentTime));
   const dub = useAudioPlayer(resolved.src);
 
@@ -68,11 +84,24 @@ export function DubAudioSync({ track, video, muted }: { track: AudioTrack; video
   }, [dub, muted]);
 
   useEffect(() => {
+    onPendingChange?.(resolved.pending);
+    return () => onPendingChange?.(false);
+  }, [resolved.pending, onPendingChange]);
+
+  useEffect(() => {
     let playingSince = 0;
     clockRef.current.mountedAt = Date.now();
     const id = setInterval(() => {
       try {
-        silence(video); // video luôn câm khi đang lồng tiếng
+        const next = resolveAudio(track, video.currentTime);
+        // Video câm khi đang lồng tiếng; đoạn chưa lồng tiếng xong thì nghe tiếng gốc.
+        // Học viên đã tắt tiếng thì giữ im lặng cả khi đang tạm dùng tiếng gốc.
+        setVideoSilent(video, !next.pending || muted);
+        if (next.src !== resolved.src) {
+          setResolved(next);
+          return;
+        }
+        if (next.pending) return;
 
         const status = dub.currentStatus;
         // Video "đang phát" chỉ khi thời gian thật sự tiến lên — `video.playing` có thể báo true dù video đứng im
@@ -88,12 +117,6 @@ export function DubAudioSync({ track, video, muted }: { track: AudioTrack; video
           return;
         }
         if (!playingSince) playingSince = Date.now();
-
-        const next = resolveAudio(track, video.currentTime);
-        if (next.src !== resolved.src) {
-          setResolved(next);
-          return;
-        }
 
         if (!status.playing) dub.play();
         if (Math.abs(dub.playbackRate - video.playbackRate) > 0.01) dub.setPlaybackRate(video.playbackRate);
@@ -114,7 +137,7 @@ export function DubAudioSync({ track, video, muted }: { track: AudioTrack; video
       }
     }, SYNC_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [dub, video, track, resolved.src]);
+  }, [dub, video, track, resolved.src, muted]);
 
   // Rời màn hình (expo-router giữ màn trong stack) thì dừng giọng.
   useFocusEffect(

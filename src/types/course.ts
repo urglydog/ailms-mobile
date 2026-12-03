@@ -62,6 +62,12 @@ export interface CourseDetail {
   discountPercent: number | null;
   /** Khoá học riêng tư cần mật khẩu mới ghi danh được. */
   requiresPassword: boolean;
+  /** "Bạn sẽ học được gì" / "Yêu cầu" / "Dành cho ai" do giảng viên điền. */
+  learningOutcomes?: string[] | null;
+  requirements?: string[] | null;
+  targetAudience?: string[] | null;
+  /** Hạn của ưu đãi đang tự áp dụng. */
+  discountEndsAt?: string | null;
 }
 
 /** Trang dữ liệu — khớp Page<T> của Spring Data. */

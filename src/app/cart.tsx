@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View, Image } from 'react-native';
-import { Check, Trash2 } from 'lucide-react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View, Image } from 'react-native';
+import { Check, Heart, Trash2 } from 'lucide-react-native';
 
 import { cartApi } from '@/lib/api/cart';
+import { wishlistApi } from '@/lib/api/wishlist';
 import { ApiError } from '@/lib/api/client';
 import { BackButton } from '@/components/BackButton';
 import { useCartBundleMatches } from '@/hooks/useCartBundleMatches';
@@ -22,6 +23,22 @@ export default function CartScreen() {
   const removeMutation = useMutation({
     mutationFn: (courseId: number) => cartApi.remove(courseId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cart'] }),
+  });
+
+  // Thêm vào yêu thích xong mới bỏ khỏi giỏ — lỗi thì giỏ giữ nguyên.
+  const moveToWishlist = useMutation({
+    mutationFn: async (courseId: number) => {
+      await wishlistApi.addItem(courseId);
+      await cartApi.remove(courseId);
+    },
+    onSuccess: () => {
+      Alert.alert('Giỏ hàng', 'Đã chuyển vào danh sách yêu thích.');
+    },
+    onError: () => Alert.alert('Giỏ hàng', 'Chưa chuyển được vào danh sách yêu thích, vui lòng thử lại.'),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['cart'] });
+      void queryClient.invalidateQueries({ queryKey: ['wishlist'] });
+    },
   });
 
   // Chọn khóa để thanh toán (checkbox giống web): `deselected` chứa khóa đã bỏ chọn, mặc định chọn hết.
@@ -111,7 +128,17 @@ export default function CartScreen() {
                         </Text>
                       ) : null}
                     </View>
-                    <Pressable 
+                    <Pressable
+                      onPress={() => moveToWishlist.mutate(item.courseId)}
+                      disabled={moveToWishlist.isPending}
+                      accessibilityRole="button"
+                      accessibilityLabel="Chuyển vào yêu thích"
+                      style={{ padding: 8, marginLeft: 'auto', opacity: moveToWishlist.isPending ? 0.5 : 1 }}
+                    >
+                      <Heart size={18} color={COLORS.accentDark} />
+                    </Pressable>
+                    <Pressable
+                      accessibilityLabel="Xoá khỏi giỏ hàng"
                       onPress={() => removeMutation.mutate(item.courseId)}
                       disabled={removeMutation.isPending}
                       style={{ padding: 8 }}
@@ -132,9 +159,14 @@ export default function CartScreen() {
                   {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(totalFinalPrice)}
                 </Text>
                 {isDiscounted ? (
-                  <Text style={{ fontSize: 13, color: COLORS.lineDot, textDecorationLine: 'line-through' }}>
-                    {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(totalOriginalPrice)}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+                    <Text style={{ fontSize: 13, color: COLORS.lineDot, textDecorationLine: 'line-through' }}>
+                      {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(totalOriginalPrice)}
+                    </Text>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.danger }}>
+                      Giảm {Math.round(((totalOriginalPrice - totalFinalPrice) / totalOriginalPrice) * 100)}%
+                    </Text>
+                  </View>
                 ) : null}
               </View>
             </View>

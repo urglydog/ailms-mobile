@@ -6,6 +6,7 @@ import { Sparkles } from 'lucide-react-native';
 import { ApiError } from '@/lib/api/client';
 import { tutorApi } from '@/lib/api/tutor';
 import { LockedFeatureNotice } from '@/components/lesson/LockedFeatureNotice';
+import { TutorSuggestions } from '@/components/lesson/TutorSuggestions';
 import { COLORS } from '@/lib/theme/colors';
 
 interface ChatItem {
@@ -63,12 +64,17 @@ export function TutorChat({ courseId, lessonId, enrolled, courseSlug }: { course
     return <LockedFeatureNotice feature="Gia sư AI" courseSlug={courseSlug} />;
   }
 
+  const sendQuestion = (question: string) => {
+    if (!question || ask.isPending) return;
+    setMessages((prev) => [...prev, { id: `user-${Date.now()}`, sender: 'USER', content: question }]);
+    ask.mutate(question);
+  };
+
   const handleSend = () => {
     const question = input.trim();
     if (!question || ask.isPending) return;
-    setMessages((prev) => [...prev, { id: `user-${Date.now()}`, sender: 'USER', content: question }]);
     setInput('');
-    ask.mutate(question);
+    sendQuestion(question);
   };
 
   if (isRestoring) {
@@ -98,6 +104,7 @@ export function TutorChat({ courseId, lessonId, enrolled, courseSlug }: { course
             <Text style={{ color: COLORS.lineDot, fontSize: 12.5, textAlign: 'center' }}>
               Hỏi Gia sư AI về bất kỳ điều gì trong bài học này.
             </Text>
+            <TutorSuggestions lessonId={lessonId} onPick={sendQuestion} />
           </View>
         }
         ListFooterComponent={ask.isPending ? <ActivityIndicator style={{ marginTop: 8 }} /> : undefined}
@@ -123,6 +130,9 @@ export function TutorChat({ courseId, lessonId, enrolled, courseSlug }: { course
           <Text style={{ color: COLORS.white, fontWeight: '700', fontSize: 12.5 }}>Gửi</Text>
         </Pressable>
       </View>
+      <Text style={{ color: COLORS.inkFaint, fontSize: 11, textAlign: 'center', paddingHorizontal: 12, paddingBottom: 4 }}>
+        AI có thể sai — hãy kiểm tra lại với nội dung bài giảng.
+      </Text>
     </KeyboardAvoidingView>
   );
 }

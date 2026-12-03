@@ -8,8 +8,10 @@ import { ApiError } from '@/lib/api/client';
 import { PaymentAbortedError, purchaseCourseWithPayOs } from '@/lib/payment/payosCheckout';
 import { paymentsApi } from '@/lib/api/payments';
 import { CouponSection } from '@/components/checkout/CouponSection';
+import { OrderTotals } from '@/components/checkout/OrderTotals';
 import { useCheckoutCoupons } from '@/hooks/useCheckoutCoupons';
 import { getReferralCode } from '@/lib/referral';
+import { buildOrderBreakdown } from '@/lib/shop/orderPricing';
 import { BackButton } from '@/components/BackButton';
 import type { PaymentRecord } from '@/types/payment';
 import { QueryError } from '@/components/QueryError';
@@ -35,8 +37,6 @@ export default function CheckoutScreen() {
   });
 
   const coupons = useCheckoutCoupons(course ? [course.id] : []);
-  const priced = course ? coupons.prices.get(course.id) : undefined;
-  const finalPrice = priced?.finalPrice ?? course?.price ?? 0;
 
   const checkoutMutation = useMutation({
     mutationFn: async () => {
@@ -128,13 +128,6 @@ export default function CheckoutScreen() {
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
       <Stack.Screen options={{ headerShown: true, title: 'Thanh toán', headerLeft: () => <BackButton /> }} />
       <Text style={{ color: COLORS.ink, fontSize: 18, fontWeight: '700' }}>{course.title}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-        <Text style={{ fontSize: 22, fontWeight: '700', color: COLORS.accentDark }}>{finalPrice.toLocaleString('vi-VN')}đ</Text>
-        {finalPrice < course.price ? (
-          <Text style={{ color: COLORS.inkFaint, textDecorationLine: 'line-through' }}>{course.price.toLocaleString('vi-VN')}đ</Text>
-        ) : null}
-      </View>
-
       <TextInput placeholderTextColor={COLORS.inkFaint}
         placeholder="Họ tên xuất hoá đơn (không bắt buộc)"
         value={billingName}
@@ -158,6 +151,11 @@ export default function CheckoutScreen() {
         codeError={coupons.codeError}
         onApplyCode={(c) => void coupons.applyCode(c)}
         onRemoveCode={coupons.removeCode}
+      />
+      <OrderTotals
+        count={1}
+        breakdown={buildOrderBreakdown([coupons.linePricing(course.id, course.price)], coupons.appliedCode !== null)}
+        couponCode={coupons.appliedCode}
       />
       {course.requiresPassword ? (
         <PasswordInput

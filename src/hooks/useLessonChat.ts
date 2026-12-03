@@ -5,6 +5,10 @@ import { getAccessToken, resolveBaseUrl } from '@/lib/api/client';
 import { lessonChatApi } from '@/lib/api/communication';
 import type { LessonChatMessage } from '@/types/lessonPlayer';
 
+function applyBestAnswer(messages: LessonChatMessage[], questionId: string, bestAnswerId: string | null): LessonChatMessage[] {
+  return messages.map((m) => (m.id === questionId ? { ...m, bestAnswerId: bestAnswerId || null } : m));
+}
+
 /**
  * Port từ `fe/hooks/useCommunitySocket.ts` — Hỏi đáp realtime dưới mỗi bài học.
  *
@@ -48,6 +52,14 @@ export function useLessonChat(lessonId: number | null) {
             // Ignore invalid messages
           }
         });
+        client?.subscribe(`/topic/lesson/${lessonId}/best-answer`, (message) => {
+          try {
+            const evt = JSON.parse(message.body) as { questionId: string; bestAnswerId: string };
+            setMessages((prev) => applyBestAnswer(prev, evt.questionId, evt.bestAnswerId));
+          } catch {
+            // Ignore invalid messages
+          }
+        });
       };
 
       client.activate();
@@ -62,14 +74,28 @@ export function useLessonChat(lessonId: number | null) {
   }, [lessonId]);
 
   const sendMessage = (content: string, senderId: string, senderName: string, parentId?: string) => {
-    if (!content.trim() || !clientRef.current?.connected || lessonId == null) return;
+    if (!content.trim() || !clientRef.current?.connected || lessonId == null) return false;
     const payload: Record<string, string> = { senderId, senderName, content };
     if (parentId) payload.parentId = parentId;
     clientRef.current.publish({
       destination: `/app/chat/${lessonId}`,
       body: JSON.stringify(payload),
     });
+    return true;
   };
 
-  return { messages, sendMessage };
+  /** Cập nhật ngay trên màn hình, máy chủ báo lỗi thì hoàn tác. */
+  const setBestAnswer = async (questionId: string, answerId: string | null) => {
+    if (lessonId == null) return;
+    const previous = messages.find((m) => m.id === questionId)?.bestAnswerId ?? null;
+    setMessages((prev) => applyBestAnswer(prev, questionId, answerId));
+    try {
+      await lessonChatApi.setBestAnswer(lessonId, questionId, answerId);
+    } catch (err) {
+      setMessages((prev) => applyBestAnswer(prev, questionId, previous));
+      throw err;
+    }
+  };
+
+  return { messages, sendMessage, setBestAnswer };
 }

@@ -52,6 +52,27 @@ const CATEGORY_LABEL: Record<DisputeCategory, string> = {
   OTHER: 'Lý do khác',
 };
 const CATEGORIES = Object.keys(CATEGORY_LABEL) as DisputeCategory[];
+type Tab = 'create' | 'mine';
+type StatusFilter = 'ALL' | 'PROCESSING' | 'AWAITING' | 'REFUNDED' | 'REJECTED';
+const FILTERS: { id: StatusFilter; label: string }[] = [
+  { id: 'ALL', label: 'Tất cả' },
+  { id: 'PROCESSING', label: 'Đang xử lý' },
+  { id: 'AWAITING', label: 'Chờ chuyển tiền' },
+  { id: 'REFUNDED', label: 'Đã hoàn tiền' },
+  { id: 'REJECTED', label: 'Bị từ chối' },
+];
+
+function filterKey(d: DisputeRes): Exclude<StatusFilter, 'ALL'> {
+  if (d.status === 'OPEN' || d.status === 'REOPENED') return 'PROCESSING';
+  if (d.status === 'RESOLVED_REJECTED') return 'REJECTED';
+  return d.refundTransferStatus === 'TRANSFERRED' ? 'REFUNDED' : 'AWAITING';
+}
+
+/** Không phân biệt hoa/thường và dấu tiếng Việt khi tìm kiếm. */
+function norm(text: string): string {
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+}
+
 const MAX_FILES = 5;
 /** Phải khớp `lms.rules.dispute-reopen-window-days` ở BE — chỉ để ẩn/hiện nút, BE vẫn validate thật. */
 const REOPEN_WINDOW_DAYS = 7;
@@ -82,6 +103,11 @@ export default function DisputesScreen() {
   const [reopeningId, setReopeningId] = useState<number | null>(null);
   const [reopenReason, setReopenReason] = useState('');
   const [nowMs] = useState(() => Date.now());
+  // Đi từ trang thanh toán (`ref=`) thì mở form tạo mới; còn lại, đã có yêu cầu thì mở thẳng danh sách.
+  const [chosenTab, setTab] = useState<Tab | null>(ref ? 'create' : null);
+  const [paySearch, setPaySearch] = useState('');
+  const [disputeSearch, setDisputeSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
 
   const payments = useQuery({ queryKey: ['my-payments'], queryFn: () => paymentsApi.listMine() });
   const disputes = useQuery({ queryKey: ['my-disputes'], queryFn: () => disputesApi.listMine() });
@@ -92,6 +118,18 @@ export default function DisputesScreen() {
   const alreadyDisputed = (txnRef: string) => (disputes.data ?? []).some((d) => d.paymentTxnRef === txnRef);
 
   const accountProblem = refundAccountProblem(account, false);
+
+  const myDisputes = disputes.data ?? [];
+  const tab: Tab = chosenTab ?? (myDisputes.length > 0 ? 'mine' : 'create');
+  const payQuery = norm(paySearch.trim());
+  const visiblePayments = paid.filter((p) => !payQuery || norm(`${p.courseTitle} ${p.txnRef}`).includes(payQuery));
+  const disputeQuery = norm(disputeSearch.trim());
+  const visibleDisputes = myDisputes.filter(
+    (d) =>
+      (statusFilter === 'ALL' || filterKey(d) === statusFilter) &&
+      (!disputeQuery || norm(`${d.courseTitle} ${d.paymentTxnRef} ${d.reason}`).includes(disputeQuery)),
+  );
+  const needsAction = myDisputes.filter((d) => d.refundTransferStatus === 'AWAITING_ACCOUNT').length;
 
   const canReopen = (d: DisputeRes) =>
     d.status === 'RESOLVED_REFUNDED' &&
@@ -152,6 +190,7 @@ export default function DisputesScreen() {
       setFiles([]);
       setAccepted(false);
       setError(null);
+      setTab('mine');
       Alert.alert('Đã gửi khiếu nại', 'Chúng tôi sẽ phản hồi qua email sau khi xử lý xong.');
     },
     onError: (err: unknown) =>
@@ -185,13 +224,50 @@ export default function DisputesScreen() {
             Chọn đúng giao dịch liên quan, mô tả vấn đề và đính kèm minh chứng nếu có. Kết quả được gửi qua email.
           </Text>
 
-          {!selected ? (
+          <View style={{ flexDirection: 'row', gap: 6, padding: 4, borderWidth: 1, borderColor: COLORS.line, borderRadius: 14 }}>
+            {([['create', 'Tạo yêu cầu mới'], ['mine', `Yêu cầu của tôi (${myDisputes.length})`]] as const).map(([key, label]) => (
+              <Pressable
+                key={key}
+                onPress={() => setTab(key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: tab === key }}
+                style={{ flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: tab === key ? COLORS.accent : 'transparent' }}
+              >
+                <Text style={{ fontWeight: '700', fontSize: 13, color: tab === key ? COLORS.white : COLORS.ink }}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {needsAction > 0 ? (
+            <Pressable
+              onPress={() => {
+                setTab('mine');
+                setStatusFilter('AWAITING');
+              }}
+            >
+              <Text style={{ color: COLORS.danger, fontWeight: '700', fontSize: 13 }}>{needsAction} yêu cầu cần bạn xử lý</Text>
+            </Pressable>
+          ) : null}
+
+          {tab !== 'create' ? null : !selected ? (
             <View style={{ gap: 8 }}>
               <Text style={{ fontWeight: '700', fontSize: 16, color: COLORS.ink }}>Chọn giao dịch cần khiếu nại</Text>
+              {paid.length > 0 ? (
+                <TextInput
+                  placeholderTextColor={COLORS.inkFaint}
+                  placeholder="Tìm theo tên khóa học hoặc mã giao dịch"
+                  accessibilityLabel="Tìm giao dịch"
+                  value={paySearch}
+                  onChangeText={setPaySearch}
+                  style={inputStyle()}
+                />
+              ) : null}
+              {paid.length > 0 && visiblePayments.length === 0 ? (
+                <Text style={{ color: COLORS.inkFaint }}>Không tìm thấy giao dịch phù hợp.</Text>
+              ) : null}
               {paid.length === 0 ? (
                 <Text style={{ color: COLORS.inkFaint }}>Bạn chưa có giao dịch nào đã thanh toán thành công.</Text>
               ) : (
-                paid.map((p) => {
+                visiblePayments.map((p) => {
                   const disabled = alreadyDisputed(p.txnRef);
                   return (
                     <Pressable
@@ -334,10 +410,37 @@ export default function DisputesScreen() {
             </View>
           )}
 
-          {(disputes.data ?? []).length > 0 ? (
+          {tab === 'mine' ? (
             <View style={{ gap: 8 }}>
-              <Text style={{ fontWeight: '700', fontSize: 16, color: COLORS.ink }}>Khiếu nại của tôi</Text>
-              {(disputes.data ?? []).map((d) => (
+              <Text style={{ color: COLORS.inkMuted, fontSize: 13 }}>Theo dõi trạng thái các yêu cầu hoàn tiền bạn đã tạo.</Text>
+              <TextInput
+                placeholderTextColor={COLORS.inkFaint}
+                placeholder="Tìm theo khóa học, mã giao dịch hoặc lý do"
+                accessibilityLabel="Tìm yêu cầu"
+                value={disputeSearch}
+                onChangeText={setDisputeSearch}
+                style={inputStyle()}
+              />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                {FILTERS.map((f) => (
+                  <Pressable
+                    key={f.id}
+                    onPress={() => setStatusFilter(f.id)}
+                    accessibilityState={{ selected: statusFilter === f.id }}
+                    style={{ minHeight: 34, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: statusFilter === f.id ? COLORS.accent : COLORS.line, backgroundColor: statusFilter === f.id ? COLORS.tint : COLORS.surfaceRaised }}
+                  >
+                    <Text style={{ fontSize: 12.5, fontWeight: '600', color: statusFilter === f.id ? COLORS.accentDark : COLORS.inkMuted }}>
+                      {f.label} ({f.id === 'ALL' ? myDisputes.length : myDisputes.filter((d) => filterKey(d) === f.id).length})
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+              {visibleDisputes.length === 0 ? (
+                <Text style={{ color: COLORS.inkFaint, textAlign: 'center', paddingVertical: 16 }}>
+                  {myDisputes.length === 0 ? 'Bạn chưa có yêu cầu nào.' : 'Không có yêu cầu phù hợp.'}
+                </Text>
+              ) : null}
+              {visibleDisputes.map((d) => (
                 <View key={d.id} style={{ backgroundColor: COLORS.surfaceRaised, borderWidth: 1, borderColor: COLORS.line, borderRadius: 12, padding: 14, gap: 8 }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
                     <View style={{ flex: 1 }}>

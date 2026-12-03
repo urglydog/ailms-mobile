@@ -17,6 +17,9 @@ export interface Enrollment {
   firstLessonId: number | null;
   /** Bài đang học dở (BE trả); null/thiếu thì lùi về `firstLessonId`. */
   resumeLessonId?: number | null;
+  /** Tên và thời lượng (giây) của bài `resumeLessonId`. */
+  resumeLessonTitle?: string | null;
+  resumeLessonDurationSec?: number | null;
   instructorName: string;
   myRating: number | null;
   enrolledAt: string;

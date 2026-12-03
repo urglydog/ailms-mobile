@@ -234,7 +234,7 @@ export function MaterialsWorkspace({
           active={activeTab === 'official'}
           onPress={() => setActiveTab('official')}
         />
-        <TabPill label="Kho Học Liệu Cá Nhân" active={activeTab === 'personal'} onPress={() => setActiveTab('personal')} />
+        <TabPill label="Kho Học Liệu Cá Nhân" count={personal.length || undefined} active={activeTab === 'personal'} onPress={() => setActiveTab('personal')} />
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, alignItems: 'center' }}>

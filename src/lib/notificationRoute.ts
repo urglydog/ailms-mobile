@@ -37,6 +37,9 @@ export function notificationHref(n: { type: string; linkUrl: string | null }): H
     const course = path.match(/^\/courses\/([^/]+)$/);
     if (course) return `/courses/${course[1]}` as Href;
 
+    const live = path.match(/^\/live\/(\d+)$/);
+    if (live) return `/live/${live[1]}` as Href;
+
     if (path === '/messages') {
       const conversationId = queryParam(query, 'conversationId');
       return (conversationId && /^\d+$/.test(conversationId) ? `/messages/${conversationId}` : '/messages') as Href;

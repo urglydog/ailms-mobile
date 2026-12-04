@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Stack } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
+import { type Href, router, Stack } from 'expo-router';
 import { Radio } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, Text, View } from 'react-native';
@@ -10,7 +9,6 @@ import { ApiError } from '@/lib/api/client';
 import { liveViewApi } from '@/lib/api/liveView';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { COLORS } from '@/lib/theme/colors';
-import { WEB_URL } from '@/lib/webUrl';
 import type { LiveFeedItem } from '@/types/courseDetailExtras';
 
 type FeedTab = 'public' | 'enrolled';
@@ -27,7 +25,7 @@ function languageName(code: string): string {
   }
 }
 
-/** Trang khám phá buổi Live — port từ `fe/app/(public)/live/page.tsx`. Xem live thật mở bằng trình duyệt. */
+/** Trang khám phá buổi Live — port từ `fe/app/(public)/live/page.tsx`. Chạm vào một buổi để xem ngay trong app (`live/[id].tsx`). */
 export default function LiveFeedScreen() {
   const { isAuthenticated } = useAuth();
   const [tab, setTab] = useState<FeedTab>('public');
@@ -92,7 +90,7 @@ function LiveCard({ item }: { item: LiveFeedItem }) {
   const isLive = item.status === 'LIVE';
   return (
     <Pressable
-      onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/live/${item.id}`)}
+      onPress={() => router.push(`/live/${item.id}` as Href)}
       style={{ backgroundColor: COLORS.surfaceRaised, borderRadius: 12, borderWidth: 1, borderColor: COLORS.lineSoft, overflow: 'hidden' }}
     >
       <View style={{ aspectRatio: 4 / 3, backgroundColor: COLORS.lineSoft }}>

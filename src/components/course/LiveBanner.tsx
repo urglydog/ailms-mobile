@@ -1,19 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
-import * as WebBrowser from 'expo-web-browser';
+import { type Href, router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { Radio, Calendar } from 'lucide-react-native';
 
 import { liveViewApi } from '@/lib/api/liveView';
 import { COLORS } from '@/lib/theme/colors';
-import { WEB_URL } from '@/lib/webUrl';
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
-/** Port từ `fe/components/live/CourseLiveBanner.tsx` — chạm vào mở phòng xem Live trên trình duyệt
- * (WebRTC của web chạy được trên Safari/Chrome di động; bản native cần LiveKit + EAS dev client, đã
- * hoãn — xem UpComming_Plan.md). Không hiện gì nếu không có phiên LIVE/SCHEDULED nào, giống web. */
+/** Port từ `fe/components/live/CourseLiveBanner.tsx` — chạm vào mở phòng xem Live ngay trong app (`app/live/[id].tsx`).
+ * Không hiện gì nếu không có phiên LIVE/SCHEDULED nào, giống web. */
 export function LiveBanner({ courseId }: { courseId: number }) {
   const { data: sessions } = useQuery({
     queryKey: ['live-view', 'course', courseId],
@@ -29,7 +27,7 @@ export function LiveBanner({ courseId }: { courseId: number }) {
 
   return (
     <Pressable
-      onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/live/${session.id}`)}
+      onPress={() => router.push(`/live/${session.id}` as Href)}
       style={{
         flexDirection: 'row',
         alignItems: 'center',

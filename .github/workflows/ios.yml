@@ -1,0 +1,75 @@
+# Build IPA iOS CHƯA KÝ để tự ký và cài bằng Sideloadly (không cần Apple Developer trả phí).
+# Chỉ chạy khi bấm tay: tab Actions -> "iOS unsigned IPA" -> Run workflow.
+#
+# Repo công khai: log và file IPA người khác xem/tải được. Không đặt khoá bí mật nào vào
+# EXPO_PUBLIC_* vì giá trị nằm sẵn trong app.
+name: iOS unsigned IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: 'Release: chạy độc lập. Debug: bản development, cần "npx expo start"'
+        type: choice
+        options:
+          - Release
+          - Debug
+        default: Release
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Cố định phiên bản máy: Expo SDK 58 cần Xcode 26.4 trở lên.
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      # Để trong Secrets để địa chỉ máy chủ không in ra log công khai.
+      EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
+      EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID }}
+      CONFIGURATION: ${{ inputs.configuration }}
+    steps:
+      # Action được ghim theo mã commit để tag bị đổi cũng không ảnh hưởng.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Kiểm tra biến môi trường
+        run: |
+          for name in EXPO_PUBLIC_API_URL EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Thiếu $name. Thêm ở Settings -> Secrets and variables -> Actions -> Secrets."
+              exit 1
+            fi
+          done
+
+      - run: npm ci
+
+      - run: npx expo prebuild --platform ios
+
+      - name: Build app chưa ký
+        working-directory: ios
+        run: |
+          WORKSPACE=$(ls -d *.xcworkspace)
+          xcodebuild -workspace "$WORKSPACE" -scheme "${WORKSPACE%.xcworkspace}" \
+            -configuration "$CONFIGURATION" -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+
+      - name: Đóng gói IPA
+        run: |
+          mkdir Payload
+          cp -R ios/build/Build/Products/"$CONFIGURATION"-iphoneos/*.app Payload/
+          zip -qry app.ipa Payload
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LinguaLearn-ios-${{ inputs.configuration }}
+          path: app.ipa
+          retention-days: 3
+          if-no-files-found: error

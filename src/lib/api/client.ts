@@ -159,6 +159,8 @@ async function fetchWithRefresh(
   const buildHeaders = (token: string | undefined) => ({
     ...init.headers,
     ...(token ? extraAuthHeaders(token) : {}),
+    // BE ghi lại thí sinh thi bằng ứng dụng hay trình duyệt (giám sát thi: lọc video web/mobile). Bản web của Expo coi như web.
+    ...(Platform.OS !== 'web' ? { 'X-Client-Platform': 'mobile' } : {}),
   });
 
   let response: Response;

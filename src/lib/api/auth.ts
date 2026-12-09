@@ -1,4 +1,4 @@
-import { api, clearTokens, setTokens } from '@/lib/api/client';
+import { ApiError, api, clearTokens, setTokens } from '@/lib/api/client';
 import type {
   ForgotPasswordRequest,
   GoogleMobileExchangeRequest,
@@ -10,11 +10,29 @@ import type {
   VerifyOtpRequest,
 } from '@/types/auth';
 
+/**
+ * Tài khoản Giảng viên/Quản trị bật xác thực hai bước (TOTP): BE không cấp token ngay mà đòi thêm mã 6 số. App di động
+ * chưa có màn nhập mã nên báo rõ cách xử lý thay vì lưu token rỗng và treo ở trạng thái "đã đăng nhập".
+ */
+async function acceptTokens(tokens: TokenResponse): Promise<TokenResponse> {
+  if (tokens.mfaRequired || !tokens.accessToken) {
+    throw new ApiError({
+      type: 'about:blank',
+      title: 'MFA_REQUIRED',
+      status: 401,
+      detail: 'Tài khoản của bạn đang bật xác thực hai bước, nhưng ứng dụng di động chưa hỗ trợ bước này. Vui lòng đăng nhập trên trình duyệt web.',
+      instance: '',
+      code: 'MFA_REQUIRED',
+      timestamp: '',
+    });
+  }
+  await setTokens(tokens.accessToken, tokens.refreshToken);
+  return tokens;
+}
+
 export const authApi = {
   async login(data: LoginRequest): Promise<TokenResponse> {
-    const tokens = await api.post<TokenResponse>('/api/v1/auth/login', data);
-    await setTokens(tokens.accessToken, tokens.refreshToken);
-    return tokens;
+    return acceptTokens(await api.post<TokenResponse>('/api/v1/auth/login', data));
   },
 
   /** Best-effort — lỗi (mất mạng, token đã hết hạn) không nên chặn việc đăng xuất phía client. */
@@ -43,9 +61,7 @@ export const authApi = {
 
   /** Khớp bản Web — đặt lại mật khẩu xong BE trả token luôn (tự đăng nhập), không cần quay lại màn login. */
   async resetPassword(data: ResetPasswordRequest): Promise<TokenResponse> {
-    const tokens = await api.post<TokenResponse>('/api/v1/auth/reset-password', data);
-    await setTokens(tokens.accessToken, tokens.refreshToken);
-    return tokens;
+    return acceptTokens(await api.post<TokenResponse>('/api/v1/auth/reset-password', data));
   },
 
   /**
@@ -53,8 +69,6 @@ export const authApi = {
    * `signInWithGoogle` mở trình duyệt xong) lấy JWT thật. Xem `lib/auth/googleAuth.ts`.
    */
   async exchangeGoogleCode(data: GoogleMobileExchangeRequest): Promise<TokenResponse> {
-    const tokens = await api.post<TokenResponse>('/api/v1/auth/oauth/google/mobile-exchange', data);
-    await setTokens(tokens.accessToken, tokens.refreshToken);
-    return tokens;
+    return acceptTokens(await api.post<TokenResponse>('/api/v1/auth/oauth/google/mobile-exchange', data));
   },
 };

@@ -7,6 +7,9 @@ export interface LoginRequest {
 export interface TokenResponse {
   accessToken: string;
   refreshToken: string;
+  /** BE trả `true` (kèm `mfaToken`, không có token thật) khi tài khoản bật xác thực hai bước — app chưa hỗ trợ bước này. */
+  mfaRequired?: boolean;
+  mfaToken?: string;
 }
 
 export interface RegisterRequest {

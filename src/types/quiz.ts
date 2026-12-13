@@ -98,6 +98,10 @@ export interface QuizAttemptHistoryItem {
   status: string;
   isArchived: boolean;
   allowReview: boolean;
+  /** Điểm máy chấm, chỉ có khi giảng viên đã sửa hoặc hủy điểm của lượt này (lúc đó `score` là điểm chính thức). */
+  originalScore?: number | null;
+  reviewStatus?: 'NONE' | 'ACCEPTED' | 'FALSE_POSITIVE' | 'INVALIDATED';
+  reviewNote?: string | null;
 }
 
 // Khớp StudentGradebookController.QuizGradeDto / StudentCourseGradebookRes.

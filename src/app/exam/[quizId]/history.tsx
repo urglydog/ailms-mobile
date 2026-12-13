@@ -64,7 +64,19 @@ export default function ExamHistoryScreen() {
   );
 }
 
+/** Điểm thang 10 với 2 chữ số thập phân, dấu phẩy kiểu Việt (8,50) — cùng cách hiển thị với web. */
+function formatScore(score: number): string {
+  return score.toFixed(2).replace('.', ',');
+}
+
 function HistoryRow({ item }: { item: QuizAttemptHistoryItem }) {
+  // Giảng viên đã sửa điểm hoặc hủy kết quả của lượt này.
+  const reviewLine =
+    item.originalScore == null
+      ? null
+      : item.reviewStatus === 'INVALIDATED'
+        ? `Kết quả đã bị hủy (điểm trước khi hủy: ${formatScore(item.originalScore)}/10)`
+        : `Giảng viên đã điều chỉnh từ ${formatScore(item.originalScore)}/10`;
   return (
     <Pressable
       onPress={() => item.allowReview && router.push(`/exam/attempt/${item.id}` as Href)}
@@ -76,8 +88,10 @@ function HistoryRow({ item }: { item: QuizAttemptHistoryItem }) {
           {item.correctCount}/{item.totalQuestions} câu đúng
           {item.isArchived ? ' · Đã lưu trữ' : ''}
         </Text>
+        {reviewLine ? <Text style={{ color: COLORS.warning, fontSize: 12, marginTop: 2 }}>{reviewLine}</Text> : null}
+        {item.originalScore != null && item.reviewNote ? <Text style={{ color: COLORS.inkMuted, fontSize: 12 }}>Ghi chú của giảng viên: {item.reviewNote}</Text> : null}
       </View>
-      <Text style={{ fontSize: 18, fontWeight: '700', color: COLORS.accentDark }}>{item.score.toFixed(1)}</Text>
+      <Text style={{ fontSize: 18, fontWeight: '700', color: COLORS.accentDark }}>{formatScore(item.score)}/10</Text>
     </Pressable>
   );
 }

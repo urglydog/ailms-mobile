@@ -6,6 +6,7 @@ import { DraggableCameraFrame } from '@/components/exam/DraggableCameraFrame';
 import { quizzesApi } from '@/lib/api/quizzes';
 import type { ProctorFrameRes } from '@/types/quiz';
 
+import { PROCTORING_FRAME_UPLOAD } from '@/lib/proctoring/config';
 import { COLORS } from '@/lib/theme/colors';
 export interface ProctoringRecording {
   uri: string;
@@ -108,7 +109,7 @@ export const ProctoringCameraView = forwardRef<ProctoringHandle, Props>(function
   // trong expo-camera managed). CHƯA xác nhận trên thiết bị thật `takePictureAsync()` có làm gián đoạn
   // `recordAsync()` đang quay song song hay không — nếu video bị cắt ngắn, cân nhắc chỉ dựa vào chuỗi frame.
   useEffect(() => {
-    if (!isStarted || !cameraReady) {
+    if (!PROCTORING_FRAME_UPLOAD || !isStarted || !cameraReady) {
       if (proctorFrameTimer.current) clearTimeout(proctorFrameTimer.current);
       return;
     }

@@ -303,11 +303,17 @@ export const MAIN_SCRIPT = String.raw`
         if (faces === 0) {
           multiFace.reset();
           setStatus('NO_FACE');
-          if (noFace.update(true, now)) escalate();
+          if (noFace.update(true, now)) {
+            emit('NO_FACE', 'Không thấy khuôn mặt trong khung hình liên tục (thiết bị đo, chỉ là gợi ý để giảng viên xem lại).', 'NO_FACE', now);
+            escalate();
+          }
         } else {
           noFace.reset();
           setStatus('MULTIPLE_FACES');
-          if (multiFace.update(true, now)) escalate();
+          if (multiFace.update(true, now)) {
+            emit('MULTIPLE_FACES', 'Có hơn một khuôn mặt trong khung hình liên tục (thiết bị đo, chỉ là gợi ý để giảng viên xem lại).', 'MULTIPLE_FACES', now);
+            escalate();
+          }
         }
         overlay.pushFrame(info);
         return;

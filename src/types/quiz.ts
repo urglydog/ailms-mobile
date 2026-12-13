@@ -47,7 +47,9 @@ export type ViolationType =
   | 'LIP_MOVEMENT'
   | 'PHONE_DETECTED'
   | 'BOOK_DETECTED'
-  | 'SOUND_DETECTED';
+  | 'SOUND_DETECTED'
+  | 'NO_FACE'
+  | 'MULTIPLE_FACES';
 
 export interface ProctorFrameReq {
   imageBase64: string;

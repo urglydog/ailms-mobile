@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Redirect } from 'expo-router';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
-import { authApi } from '@/lib/api/auth';
+import { MfaRequiredError, authApi } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { COLORS } from '@/lib/theme/colors';
@@ -60,6 +60,10 @@ export default function ForgotPasswordScreen() {
       await authApi.resetPassword({ email, otp, newPassword });
       markAuthenticated();
     } catch (err) {
+      if (err instanceof MfaRequiredError) {
+        setError('Mật khẩu đã được đặt lại. Tài khoản của bạn bật xác thực hai bước nên bạn vui lòng quay lại màn đăng nhập, đăng nhập bằng mật khẩu mới và nhập mã xác thực.');
+        return;
+      }
       setError(err instanceof ApiError ? err.message : 'OTP không hợp lệ hoặc đã hết hạn.');
     } finally {
       setIsSubmitting(false);

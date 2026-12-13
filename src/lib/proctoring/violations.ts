@@ -11,6 +11,8 @@ export const VIOLATION_LABELS: Record<ViolationType, string> = {
   PHONE_DETECTED: 'Có vật giống điện thoại trong khung hình',
   BOOK_DETECTED: 'Có vật giống sách hoặc tài liệu trong khung hình',
   SOUND_DETECTED: 'Micro ghi nhận âm thanh bất thường',
+  NO_FACE: 'Không thấy khuôn mặt trong khung hình',
+  MULTIPLE_FACES: 'Có hơn một khuôn mặt trong khung hình',
 };
 
 /** Tín hiệu mới từ camera/micro: chỉ ghi nhận cho giảng viên, không cộng vào số lần tự nộp bài. */
@@ -21,6 +23,8 @@ export const ADVISORY_VIOLATIONS: ReadonlySet<ViolationType> = new Set<Violation
   'PHONE_DETECTED',
   'BOOK_DETECTED',
   'SOUND_DETECTED',
+  'NO_FACE',
+  'MULTIPLE_FACES',
 ]);
 
 /** Bộ phận trên lớp phủ camera được tô đỏ khi vi phạm tương ứng đã được ghi nhận. */

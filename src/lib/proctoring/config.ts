@@ -21,7 +21,7 @@ export const PROCTORING_THRESHOLDS = {
   slowIntervalMs: 500,
   slowAvgMs: 120,
   slowWindowMs: 10_000,
-  objectIntervalMs: 2_000,
+  objectIntervalMs: 1_500,
   fatalConsecutiveErrors: 5,
 
   noFaceMs: 3_000,
@@ -56,9 +56,9 @@ export const PROCTORING_THRESHOLDS = {
   ambientSamples: 40,
   ambientNoisyRms: 6,
 
-  objectDetectorFloor: 0.2,
+  objectDetectorFloor: 0.12,
   phoneScore: 0.4,
-  bookScore: 0.25,
+  bookScore: 0.15,
   phoneWindowSize: 3,
   phoneWindowRequired: 2,
   bookWindowSize: 5,
@@ -83,3 +83,10 @@ export const RECORDING = {
 
 /** Khoảng cách giữa hai lần chụp màn hình bài thi đưa vào video. */
 export const SCREEN_CAPTURE_INTERVAL_MS = 1_000;
+
+/**
+ * Gửi khung hình camera lên máy chủ để Gemini phân tích. MẶC ĐỊNH TẮT (13/12/2026), khớp web (`PROCTORING_FRAME_UPLOAD`): ảnh khuôn mặt
+ * không rời thiết bị; "không thấy mặt / nhiều mặt" do chính WebView đo và ghi dạng gợi ý. Chỉ bật khi nhóm đã thống nhất
+ * và đã sửa lại chữ ở màn quy định thi và chính sách riêng tư.
+ */
+export const PROCTORING_FRAME_UPLOAD = false;

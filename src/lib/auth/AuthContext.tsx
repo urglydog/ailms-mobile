@@ -13,6 +13,8 @@ interface AuthContextValue {
   isAuthenticated: boolean | null;
   login: (data: LoginRequest) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
+  /** Bước hai của đăng nhập khi tài khoản bật xác thực hai bước (sau khi `login`/`loginWithGoogle` ném `MfaRequiredError`). */
+  completeMfa: (mfaToken: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
   /** Đánh dấu đã đăng nhập khi token đã được lưu từ nơi khác (vd reset-password tự đăng nhập). */
   markAuthenticated: () => void;
@@ -81,6 +83,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsAuthenticated(true);
   };
 
+  const completeMfa = async (mfaToken: string, code: string) => {
+    await authApi.verifyMfa({ mfaToken, code });
+    await claimStorage();
+    setIsAuthenticated(true);
+  };
+
   const logout = async () => {
     const refreshToken = await getRefreshToken();
     // Gửi nốt các lượt ôn flashcard còn chờ (nếu có mạng) rồi mới xoá dữ liệu offline của tài khoản này khỏi máy.
@@ -97,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const markAuthenticated = () => setIsAuthenticated(true);
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated, login, loginWithGoogle, logout, markAuthenticated }}>
+    <AuthContext.Provider value={{ isAuthenticated, login, loginWithGoogle, completeMfa, logout, markAuthenticated }}>
       {children}
     </AuthContext.Provider>
   );

@@ -27,7 +27,7 @@ const PROCTOR_RULES = [
   'Khuôn mặt của bạn phải luôn nằm trong khung camera, ở nơi đủ sáng, và không có người khác xuất hiện trong khung hình.',
   'Nhìn vào màn hình, không nói chuyện, không để điện thoại khác, sách hoặc tài liệu trong khung hình. AI theo dõi ánh mắt, khẩu hình, âm thanh và vật dụng trong lúc thi.',
   'Không chụp, quay hoặc chia sẻ màn hình bài thi. Khi thiết bị hỗ trợ, ứng dụng sẽ ghi nhận hành động này là vi phạm.',
-  'Ứng dụng ghi hình khuôn mặt, âm thanh và màn hình bài thi để giảng viên xem lại. Bạn nên dùng Wi-Fi: lúc bắt đầu cần tải bộ nhận diện (khoảng 23 MB) và sau khi nộp bài cần giữ ứng dụng mở cho tới khi video lưu xong.',
+  'Ứng dụng ghi hình khuôn mặt, âm thanh và màn hình bài thi để giảng viên xem lại. Việc nhận biết khuôn mặt, ánh mắt và các hành vi bất thường được thực hiện ngay trên thiết bị của bạn, hình ảnh từ camera không được gửi tới dịch vụ AI bên ngoài. Bạn nên dùng Wi-Fi: lúc bắt đầu cần tải bộ nhận diện (khoảng 23 MB) và sau khi nộp bài cần giữ ứng dụng mở cho tới khi video lưu xong.',
   'Hành vi bất thường mà AI hoặc hệ thống phát hiện sẽ được đánh dấu là vi phạm. Khi số lần vi phạm đạt giới hạn của bài thi, bài làm được tự động nộp và đóng lại.',
   'Một số kiểm tra phụ thuộc vào thiết bị và hệ điều hành. Kiểm tra nào thiết bị không hỗ trợ sẽ không được áp dụng, nhưng các quy định trên vẫn có hiệu lực.',
 ];

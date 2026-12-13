@@ -47,6 +47,17 @@ function passViolationThrottle(ref: { current: number }): boolean {
   return true;
 }
 
+/**
+ * Cổng riêng theo loại cho tín hiệu gợi ý từ camera/micro (13/12/2026): nếu dùng chung cổng 2 giây với mọi loại thì sách/điện thoại
+ * bắn đúng lúc có tín hiệu khác sẽ bị nuốt, và vì phía đo đã tính lượt gửi nên phải chờ thêm 20 giây mới thử lại.
+ */
+function passSignalThrottle(ref: { current: Record<string, number> }, type: string): boolean {
+  const now = Date.now();
+  if (now - (ref.current[type] ?? 0) < 2000) return false;
+  ref.current[type] = now;
+  return true;
+}
+
 type SubmitStage = null | 'submitting' | 'saving-video';
 
 export default function ExamScreen() {
@@ -119,6 +130,7 @@ export default function ExamScreen() {
   /** `web`: giám sát đầy đủ trong WebView; `native`: cách quay dự phòng khi máy không chạy được. */
   const [cameraEngine, setCameraEngine] = useState<'web' | 'native'>('web');
   const lastViolationAtRef = useRef(0);
+  const lastSignalAtRef = useRef<Record<string, number>>({});
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const questionYs = useRef<Record<number, number>>({});
 
@@ -281,7 +293,7 @@ export default function ExamScreen() {
 
   const handleViolation = async (type: ViolationType, detail: string, clientOffsetSec?: number): Promise<boolean> => {
     if (!attempt || result || submitStage || autoSubmittedRef.current) return false;
-    if (!passViolationThrottle(lastViolationAtRef)) return false;
+    if (ADVISORY_VIOLATIONS.has(type) ? !passSignalThrottle(lastSignalAtRef, type) : !passViolationThrottle(lastViolationAtRef)) return false;
     try {
       const res = await quizzesApi.recordViolation(attempt.attemptId, {
         type,

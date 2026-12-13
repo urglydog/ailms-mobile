@@ -3,14 +3,17 @@ import { Link, Redirect, type Href } from 'expo-router';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { GraduationCap } from 'lucide-react-native';
 
+import { MfaRequiredError } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { COLORS } from '@/lib/theme/colors';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { PasswordInput } from '@/components/ui/PasswordInput';
+import { MfaStep } from '@/components/auth/MfaStep';
 
 export default function LoginScreen() {
-  const { isAuthenticated, login, loginWithGoogle } = useAuth();
+  const { isAuthenticated, login, loginWithGoogle, completeMfa } = useAuth();
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -27,6 +30,10 @@ export default function LoginScreen() {
     try {
       await login({ email, password });
     } catch (err) {
+      if (err instanceof MfaRequiredError) {
+        setMfaToken(err.mfaToken);
+        return;
+      }
       setError(err instanceof ApiError ? err.message : 'Đăng nhập thất bại, vui lòng thử lại.');
     } finally {
       setIsSubmitting(false);
@@ -39,6 +46,10 @@ export default function LoginScreen() {
     try {
       await loginWithGoogle();
     } catch (err) {
+      if (err instanceof MfaRequiredError) {
+        setMfaToken(err.mfaToken);
+        return;
+      }
       setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Đăng nhập Google thất bại, vui lòng thử lại.');
     } finally {
       setIsGoogleSubmitting(false);
@@ -60,6 +71,10 @@ export default function LoginScreen() {
       </View>
 
       <View style={{ backgroundColor: COLORS.surfaceRaised, borderWidth: 1, borderColor: COLORS.line, borderRadius: 16, padding: 20, gap: 12 }}>
+      {mfaToken ? (
+        <MfaStep onVerify={(code) => completeMfa(mfaToken, code)} onCancel={() => setMfaToken(null)} />
+      ) : (
+      <>
       <Text style={{ fontSize: 22, fontWeight: '800', color: COLORS.ink }} accessibilityRole="header">Đăng nhập</Text>
 
       <Pressable
@@ -124,6 +139,8 @@ export default function LoginScreen() {
       <Link href={'/forgot-password' as Href} style={{ textAlign: 'right', color: COLORS.accentDark, fontWeight: '600', paddingVertical: 4 }}>
         Quên mật khẩu?
       </Link>
+      </>
+      )}
       </View>
 
       <View style={{ alignItems: 'center', gap: 10 }}>

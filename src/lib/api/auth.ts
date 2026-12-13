@@ -10,19 +10,33 @@ import type {
   VerifyOtpRequest,
 } from '@/types/auth';
 
+/** BE đòi thêm mã xác thực hai bước (TOTP): mang theo mã tạm `mfaToken` để màn đăng nhập hiện bước nhập mã. */
+export class MfaRequiredError extends Error {
+  readonly mfaToken: string;
+
+  constructor(mfaToken: string) {
+    super('MFA_REQUIRED');
+    this.name = 'MfaRequiredError';
+    this.mfaToken = mfaToken;
+  }
+}
+
 /**
- * Tài khoản Giảng viên/Quản trị bật xác thực hai bước (TOTP): BE không cấp token ngay mà đòi thêm mã 6 số. App di động
- * chưa có màn nhập mã nên báo rõ cách xử lý thay vì lưu token rỗng và treo ở trạng thái "đã đăng nhập".
+ * Tài khoản Giảng viên/Quản trị bật xác thực hai bước: BE không cấp token ngay mà trả `mfaRequired` + `mfaToken`.
+ * Khi đó ném `MfaRequiredError` để màn đăng nhập chuyển sang bước nhập mã (không lưu token rỗng).
  */
 async function acceptTokens(tokens: TokenResponse): Promise<TokenResponse> {
-  if (tokens.mfaRequired || !tokens.accessToken) {
+  if (tokens.mfaRequired && tokens.mfaToken) {
+    throw new MfaRequiredError(tokens.mfaToken);
+  }
+  if (!tokens.accessToken) {
     throw new ApiError({
       type: 'about:blank',
-      title: 'MFA_REQUIRED',
+      title: 'NO_TOKEN',
       status: 401,
-      detail: 'Tài khoản của bạn đang bật xác thực hai bước, nhưng ứng dụng di động chưa hỗ trợ bước này. Vui lòng đăng nhập trên trình duyệt web.',
+      detail: 'Không đăng nhập được, vui lòng thử lại.',
       instance: '',
-      code: 'MFA_REQUIRED',
+      code: 'NO_TOKEN',
       timestamp: '',
     });
   }
@@ -33,6 +47,11 @@ async function acceptTokens(tokens: TokenResponse): Promise<TokenResponse> {
 export const authApi = {
   async login(data: LoginRequest): Promise<TokenResponse> {
     return acceptTokens(await api.post<TokenResponse>('/api/v1/auth/login', data));
+  },
+
+  /** Bước đăng nhập thứ hai: mã tạm từ `MfaRequiredError` + mã 6 số hoặc mã khôi phục. Thành công thì lưu token. */
+  async verifyMfa(data: { mfaToken: string; code: string }): Promise<TokenResponse> {
+    return acceptTokens(await api.post<TokenResponse>('/api/v1/auth/mfa/verify', data));
   },
 
   /** Best-effort — lỗi (mất mạng, token đã hết hạn) không nên chặn việc đăng xuất phía client. */

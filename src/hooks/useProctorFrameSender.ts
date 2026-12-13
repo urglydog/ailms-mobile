@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 
 import { quizzesApi } from '@/lib/api/quizzes';
+import { PROCTORING_FRAME_UPLOAD } from '@/lib/proctoring/config';
 import type { ProctorFrameRes } from '@/types/quiz';
 
 /**
@@ -34,6 +35,8 @@ export function useProctorFrameSender({
 
   /** Xin chụp một khung hình nếu đã đủ khoảng cách từ lần trước. */
   const request = useCallback((minThrottleMs: number) => {
+    // Mặc định không gửi ảnh lên máy chủ (xem `PROCTORING_FRAME_UPLOAD`).
+    if (!PROCTORING_FRAME_UPLOAD) return;
     if (Date.now() - lastSentRef.current < Math.max(minThrottleMs, backoffRef.current)) return;
     lastSentRef.current = Date.now();
     captureRef.current();
@@ -57,7 +60,7 @@ export function useProctorFrameSender({
   );
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || !PROCTORING_FRAME_UPLOAD) return;
     let timer: ReturnType<typeof setTimeout>;
     const schedule = (delay: number) => {
       timer = setTimeout(() => {

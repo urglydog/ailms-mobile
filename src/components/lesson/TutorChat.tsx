@@ -46,7 +46,15 @@ interface ChatItem {
  * tên/ghim/tìm kiếm/xoá), bỏ đính kèm tệp/hình ảnh — chỉ còn hỏi-đáp 1 phiên liên tục, tự phục
  * hồi phiên gần nhất khi mở lại (giữ đúng tinh thần UC30, trim bớt tính năng phụ như các màn
  * khác đã làm trong mobile). */
-export function TutorChat({ courseId, lessonId, enrolled, courseSlug }: { courseId: number; lessonId: number; enrolled: boolean; courseSlug: string }) {
+export function TutorChat({
+  courseId, lessonId, enrolled, courseSlug, onSeek, lessonTitleById,
+}: {
+  courseId: number; lessonId: number; enrolled: boolean; courseSlug: string;
+  /** Bấm mốc thời gian trong câu trả lời: màn hình bài học tua video (cùng bài) hoặc chuyển sang bài được trích dẫn. */
+  onSeek?: (targetLessonId: number, sec: number) => void;
+  /** Tên các bài trong khóa, chỉ để ghi kèm nút mốc khi trích dẫn thuộc bài khác. */
+  lessonTitleById?: Record<number, string>;
+}) {
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [messages, setMessages] = useState<ChatItem[]>([]);
   const [input, setInput] = useState('');
@@ -136,7 +144,7 @@ export function TutorChat({ courseId, lessonId, enrolled, courseSlug }: { course
         nestedScrollEnabled
         contentContainerStyle={{ padding: 12, gap: 10 }}
         onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
-        renderItem={({ item }) => <TutorBubble item={item} />}
+        renderItem={({ item }) => <TutorBubble item={item} currentLessonId={lessonId} onSeek={onSeek} lessonTitleById={lessonTitleById} />}
         ListEmptyComponent={
           <View style={{ alignItems: 'center', marginTop: 24, gap: 8 }}>
             <Sparkles size={28} color={COLORS.lineDot} strokeWidth={1.5} />
@@ -176,12 +184,61 @@ export function TutorChat({ courseId, lessonId, enrolled, courseSlug }: { course
   );
 }
 
-function TutorBubble({ item }: { item: ChatItem }) {
+/** Mốc thời gian Gia sư trích dẫn: `[MM:SS]` (bài đang mở) hoặc `[mã bài|MM:SS]` (bài khác) — cùng định dạng với web (`MarkdownRenderer`). */
+const TIMESTAMP_RE = /\[(?:(\d+)\|)?(\d{1,3}):([0-5]?\d)\]/g;
+
+type BubblePart = { kind: 'text'; text: string } | { kind: 'time'; lessonId: number; sec: number; label: string };
+
+function splitTimestamps(content: string, currentLessonId: number): BubblePart[] {
+  const parts: BubblePart[] = [];
+  let last = 0;
+  for (const m of content.matchAll(TIMESTAMP_RE)) {
+    const index = m.index ?? 0;
+    if (index > last) parts.push({ kind: 'text', text: content.slice(last, index) });
+    const sec = Number(m[2]) * 60 + Number(m[3]);
+    parts.push({
+      kind: 'time',
+      lessonId: m[1] ? Number(m[1]) : currentLessonId,
+      sec,
+      label: `${m[2].padStart(2, '0')}:${m[3].padStart(2, '0')}`,
+    });
+    last = index + m[0].length;
+  }
+  if (last < content.length) parts.push({ kind: 'text', text: content.slice(last) });
+  return parts;
+}
+
+function TutorBubble({
+  item, currentLessonId, onSeek, lessonTitleById,
+}: {
+  item: ChatItem; currentLessonId: number;
+  onSeek?: (targetLessonId: number, sec: number) => void; lessonTitleById?: Record<number, string>;
+}) {
   const isUser = item.sender === 'USER';
+  const textColor = isUser ? COLORS.white : COLORS.ink;
+  // Tin của học viên giữ nguyên chữ; chỉ câu trả lời của AI mới biến mốc thành nút bấm.
+  const parts: BubblePart[] = isUser || !onSeek ? [{ kind: 'text', text: item.content }] : splitTimestamps(item.content, currentLessonId);
   return (
     <View style={{ alignSelf: isUser ? 'flex-end' : 'flex-start', maxWidth: '85%' }}>
       <View style={{ backgroundColor: isUser ? COLORS.accent : COLORS.surface, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 }}>
-        <Text style={{ color: isUser ? COLORS.white : COLORS.ink, fontSize: 13 }}>{item.content}</Text>
+        <Text style={{ color: textColor, fontSize: 13 }}>
+          {parts.map((part, idx) =>
+            part.kind === 'text' ? (
+              part.text
+            ) : (
+              <Text
+                key={idx}
+                onPress={() => onSeek?.(part.lessonId, part.sec)}
+                accessibilityRole="button"
+                accessibilityLabel={`Tua video tới ${part.label}`}
+                style={{ color: COLORS.accent, fontWeight: '700', textDecorationLine: 'underline' }}
+              >
+                {`▶ ${part.label}`}
+                {part.lessonId !== currentLessonId && lessonTitleById?.[part.lessonId] ? ` · ${lessonTitleById[part.lessonId]}` : ''}
+              </Text>
+            ),
+          )}
+        </Text>
       </View>
     </View>
   );

@@ -915,7 +915,22 @@ export default function LessonPlayerScreen() {
             />
           </View>
         )}
-        {mainTab === 'tutor' && <TutorChat courseId={lesson.courseId} lessonId={lesson.lessonId} enrolled={lesson.enrolled} courseSlug={lesson.courseSlug} />}
+        {mainTab === 'tutor' && (
+          <TutorChat
+            courseId={lesson.courseId}
+            lessonId={lesson.lessonId}
+            enrolled={lesson.enrolled}
+            courseSlug={lesson.courseSlug}
+            lessonTitleById={Object.fromEntries(lesson.chapters.flatMap((c) => c.lessons).map((l) => [l.lessonId, l.lessonTitle]))}
+            onSeek={(targetLessonId, sec) => {
+              if (targetLessonId === lesson.lessonId) {
+                if (hasPlayer) seekAndPlay(player, sec);
+              } else {
+                router.replace(`/lessons/${targetLessonId}?seek=${sec}` as Href);
+              }
+            }}
+          />
+        )}
         {mainTab === 'gradebook' && <GradebookTab courseId={lesson.courseId} />}
         {mainTab === 'resources' && <ResourcesTab courseId={lesson.courseId} />}
         {mainTab === 'reviews' && <ReviewsTab courseId={lesson.courseId} />}

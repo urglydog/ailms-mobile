@@ -203,7 +203,7 @@ export function DiscoveryChat() {
               )}
             />
 
-            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, borderTopWidth: 1, borderTopColor: COLORS.lineSoft, padding: 10, paddingBottom: Math.max(insets.bottom, 10) }}>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, borderTopWidth: 1, borderTopColor: COLORS.lineSoft, padding: 10, paddingBottom: 6 }}>
               <TextInput placeholderTextColor={COLORS.inkFaint}
                 value={input}
                 onChangeText={setInput}
@@ -223,6 +223,9 @@ export function DiscoveryChat() {
                 <Send size={17} color={COLORS.white} />
               </Pressable>
             </View>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 11, textAlign: 'center', paddingHorizontal: 12, paddingBottom: Math.max(insets.bottom, 6) }}>
+              AI có thể trả lời chưa chính xác. Vui lòng không nhập thông tin cá nhân nhạy cảm.
+            </Text>
           </View>
         </KeyboardAvoidingView>
       </Modal>

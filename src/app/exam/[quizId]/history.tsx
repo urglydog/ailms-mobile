@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native
 
 import { ApiError } from '@/lib/api/client';
 import { quizzesApi } from '@/lib/api/quizzes';
+import { formatScore } from '@/lib/formatScore';
 import { BackButton } from '@/components/BackButton';
 import type { QuizAttemptHistoryItem } from '@/types/quiz';
 import { COLORS } from '@/lib/theme/colors';
@@ -62,11 +63,6 @@ export default function ExamHistoryScreen() {
       )}
     </View>
   );
-}
-
-/** Điểm thang 10 với 2 chữ số thập phân, dấu phẩy kiểu Việt (8,50) — cùng cách hiển thị với web. */
-function formatScore(score: number): string {
-  return score.toFixed(2).replace('.', ',');
 }
 
 function HistoryRow({ item }: { item: QuizAttemptHistoryItem }) {

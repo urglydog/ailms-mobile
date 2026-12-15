@@ -4,6 +4,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, type Href } from 'expo-router';
 import { Camera, ShieldAlert, Timer } from 'lucide-react-native';
 import { COLORS } from '@/lib/theme/colors';
+import { formatScore } from '@/lib/formatScore';
 import type { QuizAttemptHistoryItem } from '@/types/quiz';
 
 export interface ExamInfo {
@@ -168,7 +169,12 @@ export function ExamIntro({
             <Text style={{ fontWeight: '800', color: COLORS.successInk }}>Điểm chính thức của bạn</Text>
             <Text style={{ color: COLORS.successInk, fontSize: 12 }}>Hệ thống ghi nhận điểm cao nhất trong các lần thi.</Text>
           </View>
-          <Text style={{ fontSize: 26, fontWeight: '800', color: COLORS.successInk }}>{highest.score.toFixed(1)}</Text>
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text style={{ fontSize: 26, fontWeight: '800', color: COLORS.successInk }}>{formatScore(highest.score)}/10</Text>
+            <Text style={{ color: COLORS.successInk, fontSize: 12 }}>
+              Đúng {highest.correctCount}/{highest.totalQuestions} câu
+            </Text>
+          </View>
         </View>
       ) : null}
 

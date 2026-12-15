@@ -2,12 +2,39 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { Sparkles } from 'lucide-react-native';
+import * as SecureStore from 'expo-secure-store';
 
 import { ApiError } from '@/lib/api/client';
 import { tutorApi } from '@/lib/api/tutor';
 import { LockedFeatureNotice } from '@/components/lesson/LockedFeatureNotice';
 import { TutorSuggestions } from '@/components/lesson/TutorSuggestions';
 import { COLORS } from '@/lib/theme/colors';
+import type { TutorSession } from '@/types/lessonPlayer';
+
+/** Phiên chat học viên đang mở dở trong từng khóa. Đổi sang bài khác là màn hình được dựng lại từ đầu, nên phải nhớ ngoài component;
+ * nếu không, mỗi lần đổi bài khung chat nhảy về phiên khác và trông như mỗi bài có lịch sử riêng (cùng lỗi đã sửa ở web 09/12/2026). */
+const activeSessionKey = (courseId: number) => `tutor-active-session-${courseId}`;
+
+async function readActiveSession(courseId: number): Promise<number | null> {
+  try {
+    return Number(await SecureStore.getItemAsync(activeSessionKey(courseId))) || null;
+  } catch {
+    return null; // không đọc được thì dùng phiên gần nhất
+  }
+}
+
+function writeActiveSession(courseId: number, sessionId: number): void {
+  SecureStore.setItemAsync(activeSessionKey(courseId), String(sessionId)).catch(() => {});
+}
+
+/** Phiên cần mở lại: phiên đang dở nếu còn tồn tại, không thì phiên có hoạt động GẦN NHẤT (danh sách xếp mục đã ghim lên đầu nên
+ * không được lấy phần tử đầu tiên). */
+function pickSessionToRestore(sessions: TutorSession[], rememberedId: number | null): TutorSession | undefined {
+  return (
+    sessions.find((s) => s.id === rememberedId) ??
+    [...sessions].sort((a, b) => new Date(b.lastActivityAt).getTime() - new Date(a.lastActivityAt).getTime())[0]
+  );
+}
 
 interface ChatItem {
   id: string;
@@ -34,23 +61,35 @@ export function TutorChat({ courseId, lessonId, enrolled, courseSlug }: { course
 
   useEffect(() => {
     if (!enrolled || !sessionsQuery.data || sessionId !== null) return;
-    const latest = sessionsQuery.data[0];
-    if (!latest) {
+    const sessions = sessionsQuery.data;
+    if (sessions.length === 0) {
       // Chưa có phiên chat nào — không có gì để phục hồi, chỉ cần tắt cờ "đang phục hồi".
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setIsRestoring(false);
       return;
     }
-    tutorApi
-      .getMessages(courseId, latest.id)
-      .then((msgs) => {
-        setSessionId(latest.id);
-        setMessages(msgs.map((m) => ({ id: String(m.id), sender: m.sender, content: m.content })));
-      })
-      .catch(() => {})
-      .finally(() => setIsRestoring(false));
+    void readActiveSession(courseId).then((rememberedId) => {
+      const latest = pickSessionToRestore(sessions, rememberedId);
+      if (!latest) {
+        setIsRestoring(false);
+        return;
+      }
+      return tutorApi
+        .getMessages(courseId, latest.id)
+        .then((msgs) => {
+          setSessionId(latest.id);
+          setMessages(msgs.map((m) => ({ id: String(m.id), sender: m.sender, content: m.content })));
+        })
+        .catch(() => {})
+        .finally(() => setIsRestoring(false));
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionsQuery.data, enrolled]);
+
+  // Nhớ phiên đang mở để đổi sang bài khác trong cùng khóa vẫn tiếp tục đúng cuộc trò chuyện này.
+  useEffect(() => {
+    if (sessionId !== null) writeActiveSession(courseId, sessionId);
+  }, [courseId, sessionId]);
 
   const ask = useMutation({
     mutationFn: (question: string) => tutorApi.ask(courseId, { question, sessionId, currentLessonId: lessonId }),

@@ -72,15 +72,32 @@ export default function ExamScreen() {
     proctored?: string;
   }>();
   const quizId = Number(params.quizId);
-  const info: ExamInfo = {
-    title: params.title || 'Bài kiểm tra',
-    durationMinutes: params.duration ? Number(params.duration) : null,
-    maxAttempts: params.attempts ? Number(params.attempts) : null,
-    questionCount: params.count ? Number(params.count) : null,
-    startTime: params.start || null,
-    endTime: params.end || null,
-    isProctored: params.proctored === undefined ? null : params.proctored === 'true',
-  };
+  // Thông tin bài thi lấy từ máy chủ; tham số trên đường dẫn chỉ là giá trị dự phòng (mất khi vào màn hình bằng đường khác, và người dùng sửa được).
+  const { data: serverInfo } = useQuery({
+    queryKey: ['exam-info', String(quizId)],
+    queryFn: () => quizzesApi.getQuizInfo(quizId),
+    enabled: Number.isFinite(quizId),
+    retry: false,
+  });
+  const info: ExamInfo = serverInfo
+    ? {
+        title: serverInfo.title || params.title || 'Bài kiểm tra',
+        durationMinutes: serverInfo.durationMinutes,
+        maxAttempts: serverInfo.maxAttempts,
+        questionCount: serverInfo.questionCount ?? (params.count ? Number(params.count) : null),
+        startTime: serverInfo.startTime,
+        endTime: serverInfo.endTime,
+        isProctored: serverInfo.isProctored || params.proctored === 'true',
+      }
+    : {
+        title: params.title || 'Bài kiểm tra',
+        durationMinutes: params.duration ? Number(params.duration) : null,
+        maxAttempts: params.attempts ? Number(params.attempts) : null,
+        questionCount: params.count ? Number(params.count) : null,
+        startTime: params.start || null,
+        endTime: params.end || null,
+        isProctored: params.proctored === undefined ? null : params.proctored === 'true',
+      };
 
   // Chỉ bắt đầu lượt thi (gọi BE tạo attempt) SAU KHI học viên bấm "Bắt đầu" ở trang giới thiệu.
   const [started, setStarted] = useState(false);

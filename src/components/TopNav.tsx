@@ -1,7 +1,8 @@
 import { router, type Href } from 'expo-router';
+import { useEffect, useRef } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { ShoppingCart, Bell, MessageCircle } from 'lucide-react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cartApi } from '@/lib/api/cart';
 import { messageApi } from '@/lib/api/communication';
@@ -13,6 +14,7 @@ import { COLORS } from '@/lib/theme/colors';
 export function TopNav() {
   const { isAuthenticated } = useAuth();
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
   
   const { data: cart } = useQuery({
     queryKey: ['cart'],
@@ -35,6 +37,21 @@ export function TopNav() {
   });
   const unreadMessages = conversations?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0;
   const unreadCount = notifications?.filter(n => !n.isRead).length || 0;
+
+  // Giảng viên đổi điểm hoặc hủy kết quả (thông báo PROCTORING_REVIEW) → tải lại điểm ngay, để màn đang mở không còn hiện điểm cũ cạnh thông báo mới.
+  // Chỉ tải lại khi có thông báo MỚI xuất hiện, không tải lại mỗi lần làm mới danh sách.
+  const seenReviewIds = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    if (!notifications) return;
+    const ids = new Set(notifications.filter((n) => n.type === 'PROCTORING_REVIEW').map((n) => n.id));
+    const seen = seenReviewIds.current;
+    seenReviewIds.current = ids;
+    if (seen === null) return; // lần tải đầu: chỉ ghi nhớ
+    if ([...ids].some((id) => !seen.has(id))) {
+      void queryClient.invalidateQueries({ queryKey: ['exam-history'] });
+      void queryClient.invalidateQueries({ queryKey: ['exam-attempt-detail'] });
+    }
+  }, [notifications, queryClient]);
 
   return (
     <>

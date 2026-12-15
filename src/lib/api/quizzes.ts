@@ -30,7 +30,23 @@ export interface ExplainWrongAnswerRes {
   explanation: string;
 }
 
+/** Thông tin bài thi từ máy chủ, hiển thị trước khi bắt đầu (cùng `GET /api/v1/quizzes/{id}/info` với web). */
+export interface QuizInfo {
+  quizId: number;
+  title: string | null;
+  questionCount: number | null;
+  durationMinutes: number | null;
+  maxAttempts: number | null;
+  startTime: string | null;
+  endTime: string | null;
+  isProctored: boolean;
+}
+
 export const quizzesApi = {
+  getQuizInfo(quizId: number): Promise<QuizInfo> {
+    return api.get<QuizInfo>(`/api/v1/quizzes/${quizId}/info`);
+  },
+
   startAttempt(quizId: number): Promise<QuizAttemptStart> {
     return api.get<QuizAttemptStart>(`/api/v1/quizzes/${quizId}/start-attempt`);
   },

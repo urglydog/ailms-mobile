@@ -1,9 +1,8 @@
 import { api } from '@/lib/api/client';
 import type { TutorAskReq, TutorAskRes, TutorRawMessage, TutorSession } from '@/types/lessonPlayer';
 
-/** Port từ `fe/lib/api/tutor.ts` — chỉ port hỏi/trả lời + phục hồi phiên GẦN NHẤT. Bỏ đổi
- * tên/ghim/xoá phiên, bỏ đính kèm tệp (không cốt lõi, giữ scope gọn giống cách các màn khác
- * trong mobile đã trim bớt tính năng phụ so với bản web). */
+/** Port từ `fe/lib/api/tutor.ts` — hỏi/trả lời, lịch sử nhiều cuộc trò chuyện (mở lại, tạo mới, ghim, xoá).
+ * Chưa có đổi tên và đính kèm tệp. */
 export interface TutorSuggestion {
   /** Câu hỏi sẵn có; `null` thì ghép từ mẫu theo `key` + `params`. */
   text: string | null;
@@ -27,5 +26,17 @@ export const tutorApi = {
 
   getMessages(courseId: number, sessionId: number): Promise<TutorRawMessage[]> {
     return api.get<TutorRawMessage[]>(`/api/v1/courses/${courseId}/tutor/sessions/${sessionId}/messages`);
+  },
+
+  startNewSession(courseId: number): Promise<TutorSession> {
+    return api.post<TutorSession>(`/api/v1/courses/${courseId}/tutor/sessions`);
+  },
+
+  pinSession(courseId: number, sessionId: number, pinned: boolean): Promise<void> {
+    return api.patch<void>(`/api/v1/courses/${courseId}/tutor/sessions/${sessionId}/pin`, { pinned });
+  },
+
+  deleteSession(courseId: number, sessionId: number): Promise<void> {
+    return api.delete<void>(`/api/v1/courses/${courseId}/tutor/sessions/${sessionId}`);
   },
 };

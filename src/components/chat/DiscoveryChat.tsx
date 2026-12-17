@@ -3,6 +3,7 @@ import { router, usePathname, type Href } from 'expo-router';
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -12,7 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { MessageCircle, Send, X } from 'lucide-react-native';
+import { BookOpen, MessageCircle, Send, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, ApiError } from '@/lib/api/client';
@@ -28,6 +29,8 @@ interface DiscoveryCourseCard {
   is_free: boolean;
   rating: number;
   level_label: string;
+  /** Ảnh bìa khóa học (17/12/2026); null khi khóa chưa có ảnh. */
+  thumbnail_url?: string | null;
 }
 
 interface DiscoveryChatResponse {
@@ -187,6 +190,13 @@ export function DiscoveryChat() {
                           }}
                           style={{ width: 190, borderWidth: 1, borderColor: COLORS.lineSoft, borderRadius: 12, padding: 12, gap: 6 }}
                         >
+                          <View style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 8, overflow: 'hidden', backgroundColor: COLORS.surface, alignItems: 'center', justifyContent: 'center' }}>
+                            {c.thumbnail_url ? (
+                              <Image source={{ uri: c.thumbnail_url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityLabel={c.title} />
+                            ) : (
+                              <BookOpen size={22} color={COLORS.inkFaint} />
+                            )}
+                          </View>
                           <Text style={{ fontSize: 12.5, fontWeight: '700', color: COLORS.ink }} numberOfLines={2}>{c.title}</Text>
                           <Text style={{ fontSize: 11, color: COLORS.inkFaint }} numberOfLines={1}>GV. {c.instructor_name}</Text>
                           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto', paddingTop: 6, borderTopWidth: 1, borderTopColor: COLORS.surface }}>
